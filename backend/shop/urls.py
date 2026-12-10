@@ -1,8 +1,17 @@
 from django.urls import path
 
-from . import views
+from . import api_views, views
 
 urlpatterns = [
+    path("api/catalog/", api_views.catalog, name="api_catalog_compat"),
+    path("api/products/", api_views.catalog, name="api_products"),
+    path("api/auth/register/", api_views.register, name="api_register_compat"),
+    path("api/auth/login/", api_views.login, name="api_login_compat"),
+    path("api/orders/", api_views.create_order, name="api_create_order_compat"),
+    path("api/v1/catalog/", api_views.catalog, name="api_catalog"),
+    path("api/v1/auth/register/", api_views.register, name="api_register"),
+    path("api/v1/auth/login/", api_views.login, name="api_login"),
+    path("api/v1/orders/", api_views.create_order, name="api_create_order"),
     path("manifest.json", views.pwa_manifest, name="pwa_manifest"),
     path("sw.js", views.pwa_service_worker, name="pwa_service_worker"),
     path("api/site-content/", views.public_site_content, name="public_site_content"),

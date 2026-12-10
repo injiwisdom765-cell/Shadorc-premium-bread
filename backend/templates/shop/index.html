@@ -252,7 +252,7 @@
             <label class="mt-5 block text-sm font-bold text-stone-700" for="customer-name">Your name</label>
             <input id="customer-name" name="customer_name" required maxlength="150" class="mt-2 w-full rounded-lg border border-stone-300 px-3 py-3" placeholder="Full name" value="{% if customer_profile %}{{ customer_profile.full_name }}{% endif %}" {% if customer_profile %}readonly{% endif %}>
             <label class="mt-4 block text-sm font-bold text-stone-700" for="customer-phone">Phone number</label>
-            <input id="customer-phone" name="customer_phone" required maxlength="20" class="mt-2 w-full rounded-lg border border-stone-300 px-3 py-3" placeholder="0803 000 0000" value="{% if customer_profile %}{{ customer_profile.phone }}{% endif %}" {% if customer_profile %}readonly{% endif %}>
+            <input id="customer-phone" name="customer_phone" required maxlength="20" inputmode="tel" autocomplete="tel" pattern="(?:0[789](?:[\s-]?\d){9}|\+234[\s-]?[789](?:[\s-]?\d){9})" title="Enter a Nigerian mobile number, such as 08031234567 or +2348031234567." class="mt-2 w-full rounded-lg border border-stone-300 px-3 py-3" placeholder="0803 000 0000" value="{% if customer_profile %}{{ customer_profile.phone }}{% endif %}" {% if customer_profile %}readonly{% endif %}>
             {% if customer_profile and customer_profile.account_type == "retailer" %}
             <p class="mt-3 text-sm text-stone-600">Business: <strong>{{ customer_profile.business_name }}</strong></p>
             {% endif %}

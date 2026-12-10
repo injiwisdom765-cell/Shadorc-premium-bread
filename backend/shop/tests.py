@@ -78,7 +78,7 @@ class PaystackPayloadTests(TestCase):
     @patch("shop.paystack._request")
     def test_transaction_charge_is_sent_to_paystack_when_fee_is_nonzero(self, request):
         request.return_value = {
-            "reference": "shardoc-reference",
+            "reference": "shadorc-reference",
             "authorization_url": "https://checkout.paystack.com/example",
         }
 
@@ -86,7 +86,7 @@ class PaystackPayloadTests(TestCase):
             "sk_test",
             "customer@example.com",
             105000,
-            "shardoc-reference",
+            "shadorc-reference",
             "https://example.com/callback/",
             {},
             split_code="SPL_example",
@@ -101,7 +101,7 @@ class PaystackPayloadTests(TestCase):
     @patch("shop.paystack._request")
     def test_zero_service_fee_omits_transaction_charge(self, request):
         request.return_value = {
-            "reference": "shardoc-reference",
+            "reference": "shadorc-reference",
             "authorization_url": "https://checkout.paystack.com/example",
         }
 
@@ -109,7 +109,7 @@ class PaystackPayloadTests(TestCase):
             "sk_test",
             "customer@example.com",
             100000,
-            "shardoc-reference",
+            "shadorc-reference",
             "https://example.com/callback/",
             {},
             split_code="SPL_example",
@@ -123,7 +123,7 @@ class PaystackPayloadTests(TestCase):
         order = SimpleNamespace(
             branch=SimpleNamespace(paystack_subaccount_code="ACCT_branch"),
             total_amount=Decimal("1000.00"),
-            payment_reference="shardoc-reference",
+            payment_reference="shadorc-reference",
         )
 
         build_branch_split("sk_test", [order])
@@ -452,7 +452,7 @@ class CreateOrderTests(TestCase):
             reverse("create_order"),
             data=json.dumps({
                 "customer_name": "Chinedu",
-                "customer_phone": "08030000000",
+                "customer_phone": "0803 000-0000",
                 "customer_email": "chinedu@example.com",
                 "items": [{"id": self.product.id, "branchId": self.branch.id, "quantity": 2}],
             }),
@@ -495,6 +495,24 @@ class CreateOrderTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("error", response.json())
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_invalid_phone_number_returns_json_error_without_creating_order(self):
+        response = self.client.post(
+            reverse("create_order"),
+            data=json.dumps({
+                "customer_name": "Chinedu",
+                "customer_phone": "1234567890",
+                "items": [{"id": self.product.id, "branchId": self.branch.id, "quantity": 1}],
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["error"],
+            "Enter a valid Nigerian mobile phone number.",
+        )
         self.assertEqual(Order.objects.count(), 0)
 
     def test_whatsapp_order_does_not_require_email_or_send_email(self):
@@ -558,6 +576,38 @@ class CreateOrderTests(TestCase):
     SECRET_KEY="unique-test-secret-for-password-reset",
 )
 class CustomerAccountTests(TestCase):
+    def test_registration_accepts_a_six_character_password_without_complexity_rules(self):
+        response = self.client.post(
+            reverse("customer_register"),
+            data={
+                "full_name": "Ada Customer",
+                "email": "ada@example.com",
+                "phone": "08030000000",
+                "password1": "bread1",
+                "password2": "bread1",
+            },
+        )
+
+        self.assertRedirects(response, reverse("home"))
+        user = get_user_model().objects.get(email="ada@example.com")
+        self.assertTrue(user.check_password("bread1"))
+
+    def test_registration_rejects_malformed_phone_number(self):
+        response = self.client.post(
+            reverse("customer_register"),
+            data={
+                "full_name": "Ada Customer",
+                "email": "ada@example.com",
+                "phone": "1234567890",
+                "password1": "StrongBread!2026x",
+                "password2": "StrongBread!2026x",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Enter a valid Nigerian mobile number")
+        self.assertFalse(get_user_model().objects.filter(email="ada@example.com").exists())
+
     def test_account_pages_link_back_to_the_store(self):
         for route_name in ("customer_login", "customer_register"):
             response = self.client.get(reverse(route_name))
@@ -961,7 +1011,15 @@ class RetailerOrderFlowTests(TestCase):
         self.client.force_login(self.user)
 
     def test_retailer_registration_is_saved_once_and_store_filters_by_branch_and_type(self):
-        home_html = self.client.get(reverse("home")).content.decode()
+        customer_home = self.client.get(reverse("home"))
+        self.assertEqual(customer_home.context["current_order_type"], "customer")
+        self.assertEqual(
+            list(customer_home.context["products"]),
+            [self.customer_product],
+        )
+        self.assertContains(customer_home, "Retail / Bulk Order")
+        self.assertNotContains(customer_home, "Switch to Customer")
+        home_html = customer_home.content.decode()
         self.assertIn(f'href="{reverse("retailer_order")}"', home_html)
         self.assertLess(
             home_html.index("Retail / Bulk Order"),
@@ -1016,6 +1074,31 @@ class RetailerOrderFlowTests(TestCase):
         self.assertContains(
             home_response,
             'id="product-grid" class="grid grid-cols-2 sm:grid-cols-2',
+        )
+
+        self.assertRedirects(
+            self.client.post(reverse("switch_to_customer")),
+            reverse("home"),
+        )
+        self.client.get(reverse("about"))
+        customer_home = self.client.get(reverse("home"))
+        self.assertEqual(customer_home.context["current_order_type"], "customer")
+        self.assertEqual(
+            list(customer_home.context["products"]),
+            [self.customer_product],
+        )
+        self.assertContains(customer_home, "Retail / Bulk Order")
+        self.assertNotContains(customer_home, "Switch to Customer")
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.account_type, "retailer")
+
+        self.client.post(reverse("customer_logout"))
+        self.client.force_login(self.user)
+        customer_home = self.client.get(reverse("home"))
+        self.assertEqual(customer_home.context["current_order_type"], "customer")
+        self.assertEqual(
+            list(customer_home.context["products"]),
+            [self.customer_product],
         )
 
     def test_sold_out_retailer_product_cannot_be_ordered(self):
@@ -1188,7 +1271,7 @@ class PaystackCheckoutTests(TestCase):
         self.assertEqual(order.payment_method, "paystack")
         self.assertEqual(order.branch, self.branch)
         self.assertEqual(order.customer_email, "chinedu@example.com")
-        self.assertTrue(order.payment_reference.startswith("shardoc-"))
+        self.assertTrue(order.payment_reference.startswith("shadorc-"))
         self.assertFalse(order.is_paid)
         self.assertEqual(order.service_fee, Decimal("75.00"))
         self.product.refresh_from_db()
@@ -1276,7 +1359,7 @@ class PaystackCheckoutTests(TestCase):
         verify_transaction,
         send_receipt,
     ):
-        reference = "shardoc-test-reference"
+        reference = "shadorc-test-reference"
         order = Order.objects.create(
             branch=self.branch,
             customer_name="Chinedu",
@@ -1333,7 +1416,7 @@ class PaystackCheckoutTests(TestCase):
             customer_phone="08030000000",
             customer_email="chinedu@example.com",
             payment_method="paystack",
-            payment_reference="shardoc-branch-receipt",
+            payment_reference="shadorc-branch-receipt",
             is_paid=True,
             total_amount=Decimal(str(self.product.price)),
             service_fee=Decimal("50.00"),
@@ -1392,7 +1475,7 @@ class PaystackCheckoutTests(TestCase):
         self.branch.email = "branch@example.com"
         self.branch.save(update_fields=["email"])
         send_branch_receipt.return_value = True
-        reference = "shardoc-webhook-reference"
+        reference = "shadorc-webhook-reference"
         order = Order.objects.create(
             branch=self.branch,
             customer_name="Chinedu",
@@ -1465,7 +1548,7 @@ class PaystackCheckoutTests(TestCase):
         send_receipt,
         send_branch_receipt,
     ):
-        reference = "shardoc-webhook-retry"
+        reference = "shadorc-webhook-retry"
         order = Order.objects.create(
             branch=self.branch,
             customer_name="Chinedu",
@@ -1959,7 +2042,7 @@ class ScannerPwaTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'facingMode: "environment"')
         self.assertContains(response, 'navigator.serviceWorker.register')
-        self.assertContains(response, "Shardoc Scan")
+        self.assertContains(response, "Shadorc Scan")
 
     def test_scanner_approves_then_collects_once(self):
         url = reverse("scanner_order_action")
@@ -1992,7 +2075,7 @@ class ScannerPwaTests(TestCase):
         worker = self.client.get(reverse("pwa_service_worker"))
 
         self.assertEqual(manifest.status_code, 200)
-        self.assertEqual(manifest.json()["name"], "Shardoc Bread Scanner")
+        self.assertEqual(manifest.json()["name"], "Shadorc Bread Scanner")
         self.assertEqual(manifest.json()["start_url"], "/staff/scanner/")
         self.assertEqual(worker.status_code, 200)
         self.assertEqual(worker["Service-Worker-Allowed"], "/")
@@ -2004,7 +2087,7 @@ class BranchSubaccountSignalTests(TestCase):
     @patch("shop.signals.create_subaccount", return_value="ACCT_created")
     @patch(
         "shop.signals.resolve_bank_account",
-        return_value={"account_name": "Shardoc Bakery"},
+        return_value={"account_name": "Shadorc Bakery"},
     )
     def test_saving_branch_with_bank_details_creates_paystack_subaccount(
         self,
@@ -2029,6 +2112,6 @@ class BranchSubaccountSignalTests(TestCase):
 
         branch.refresh_from_db()
         self.assertEqual(branch.paystack_subaccount_code, "ACCT_created")
-        self.assertEqual(branch.bank_account_name, "Shardoc Bakery")
+        self.assertEqual(branch.bank_account_name, "Shadorc Bakery")
         resolve_account.assert_called_once()
         create_subaccount.assert_called_once()

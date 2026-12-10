@@ -62,6 +62,8 @@ from .models import (
     Service,
     SiteContent,
     SiteSettings,
+    normalize_phone_number,
+    phone_validator,
 )
 from .paystack import (
     PaystackError,
@@ -77,14 +79,13 @@ PASSWORD_RESET_CODE_LIFETIME = timedelta(minutes=10)
 PASSWORD_RESET_CODE_MAX_ATTEMPTS = 5
 MAX_CHECKOUT_ITEMS = 100
 MAX_CHECKOUT_QUANTITY = 10000
+STORE_ORDER_TYPE_SESSION_KEY = "store_order_type"
 
 
 def home(request):
-    order_type = "customer"
-    if request.user.is_authenticated:
-        profile = CustomerProfile.objects.filter(user=request.user).first()
-        if profile and profile.account_type == "retailer":
-            order_type = "retailer"
+    order_type = request.session.get(STORE_ORDER_TYPE_SESSION_KEY, "customer")
+    if order_type not in {"customer", "retailer"}:
+        order_type = "customer"
     return _render_store(request, order_type)
 
 
@@ -328,6 +329,7 @@ def retailer_order(request):
     if profile.account_type != "retailer":
         profile.account_type = "retailer"
         profile.save(update_fields=["account_type"])
+    request.session[STORE_ORDER_TYPE_SESSION_KEY] = "retailer"
     return _render_store(request, "retailer")
 
 
@@ -378,10 +380,8 @@ def retailer_registration(request):
 @login_required(login_url="customer_login")
 @require_POST
 def switch_to_customer(request):
-    profile = get_object_or_404(CustomerProfile, user=request.user)
-    if profile.account_type != "customer":
-        profile.account_type = "customer"
-        profile.save(update_fields=["account_type"])
+    get_object_or_404(CustomerProfile, user=request.user)
+    request.session[STORE_ORDER_TYPE_SESSION_KEY] = "customer"
     return redirect("home")
 
 
@@ -701,6 +701,11 @@ def _prepare_checkout(request, payload, require_whatsapp=False):
         raise CheckoutError("Your phone number is required.")
     if len(customer_phone) > 20:
         raise CheckoutError("Your phone number must be 20 characters or fewer.")
+    try:
+        phone_validator(customer_phone)
+    except ValidationError:
+        raise CheckoutError("Enter a valid Nigerian mobile phone number.")
+    customer_phone = normalize_phone_number(customer_phone)
     if not customer_email and not require_whatsapp:
         raise CheckoutError("Your email address is required for the order receipt.")
     if customer_email and len(customer_email) > 254:
@@ -997,7 +1002,7 @@ def initialize_paystack_payment(request):
             ) + service_fee
             if amount <= 0:
                 raise CheckoutError("The order total must be greater than zero.")
-            reference = f"shardoc-{secrets.token_urlsafe(24)}"
+            reference = f"shadorc-{secrets.token_urlsafe(24)}"
             orders, _ = _create_orders(
                 checkout,
                 "paystack",

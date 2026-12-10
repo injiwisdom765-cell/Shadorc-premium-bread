@@ -44,9 +44,9 @@ ALLOWED_HOSTS = [
     for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",")
     if host.strip()
 ]
-RENDER_EXTERNAL_HOSTNAME = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
-if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+render_hostname = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+if render_hostname and render_hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(render_hostname)
 if DEBUG and not ALLOWED_HOSTS:
     ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 elif not ALLOWED_HOSTS:
@@ -57,10 +57,6 @@ CSRF_TRUSTED_ORIGINS = [
     for origin in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")
     if origin.strip()
 ]
-if RENDER_EXTERNAL_HOSTNAME:
-    render_origin = f"https://{RENDER_EXTERNAL_HOSTNAME}"
-    if render_origin not in CSRF_TRUSTED_ORIGINS:
-        CSRF_TRUSTED_ORIGINS.append(render_origin)
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", not DEBUG)
 SESSION_COOKIE_SECURE = not DEBUG
@@ -77,6 +73,9 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
+    "corsheaders",
+    "rest_framework",
+    "rest_framework.authtoken",
     "cloudinary_storage",
     "cloudinary",
     "django.contrib.staticfiles",
@@ -89,6 +88,7 @@ MIDDLEWARE = [
     "django.middleware.gzip.GZipMiddleware",
     "shop.middleware.StaticAssetCacheControlMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -128,8 +128,31 @@ if DATABASE_URL:
             DATABASE_URL,
             conn_max_age=DB_CONN_MAX_AGE,
             conn_health_checks=True,
-            ssl_require=True,
+            ssl_require=DATABASE_URL.lower().startswith(("postgres://", "postgresql://")),
         )
+    }
+elif DB_ENGINE == "mysql" or os.environ.get("MYSQL_DATABASE"):
+    mysql_name = os.environ.get("MYSQL_DATABASE") or os.environ.get("DB_NAME")
+    mysql_user = os.environ.get("MYSQL_USER") or os.environ.get("DB_USER")
+    mysql_password = os.environ.get("MYSQL_PASSWORD") or os.environ.get("DB_PASSWORD")
+    mysql_host = os.environ.get("MYSQL_HOST") or os.environ.get("DB_HOST")
+    if not all((mysql_name, mysql_user, mysql_password, mysql_host)):
+        raise ImproperlyConfigured(
+            "Set MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD, and MYSQL_HOST "
+            "(or their DB_NAME, DB_USER, DB_PASSWORD, and DB_HOST equivalents)."
+        )
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.mysql",
+            "NAME": mysql_name,
+            "USER": mysql_user,
+            "PASSWORD": mysql_password,
+            "HOST": mysql_host,
+            "PORT": os.environ.get("MYSQL_PORT") or os.environ.get("DB_PORT", ""),
+            "CONN_MAX_AGE": DB_CONN_MAX_AGE,
+            "CONN_HEALTH_CHECKS": True,
+            "OPTIONS": {"charset": "utf8mb4"},
+        }
     }
 elif DB_ENGINE == "postgresql":
     required_db_settings = ("DB_NAME", "DB_USER", "DB_PASSWORD", "DB_HOST")
@@ -152,17 +175,44 @@ elif DB_ENGINE == "postgresql":
         }
     }
 elif DB_ENGINE == "sqlite":
+    sqlite_path = os.environ.get("DJANGO_SQLITE_PATH") or os.environ.get("DB_NAME")
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            "NAME": sqlite_path or BASE_DIR / "db.sqlite3",
             "CONN_MAX_AGE": DB_CONN_MAX_AGE,
             "CONN_HEALTH_CHECKS": True,
             "OPTIONS": {"timeout": 20},
         }
     }
 else:
-    raise ImproperlyConfigured("DB_ENGINE must be either 'sqlite' or 'postgresql'.")
+    raise ImproperlyConfigured(
+        "DB_ENGINE must be 'sqlite', 'mysql', or 'postgresql'."
+    )
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "shop.api_authentication.BearerTokenAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.AllowAny",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "30/minute",
+        "user": "60/minute",
+    },
+}
+
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("DJANGO_CORS_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://([a-z0-9-]+\.)*vercel\.app$",
+    r"^https://([a-z0-9-]+\.)*netlify\.app$",
+]
+CORS_ALLOW_CREDENTIALS = False
 
 
 # Password validation
@@ -241,7 +291,7 @@ STORAGES = {
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "shardoc-storefront-cache",
+        "LOCATION": "shadorc-storefront-cache",
         "TIMEOUT": 300,
         "OPTIONS": {"MAX_ENTRIES": 5000},
     }
@@ -267,7 +317,7 @@ EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS")
 EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL")
 DEFAULT_FROM_EMAIL = os.environ.get(
     "DEFAULT_FROM_EMAIL",
-    EMAIL_HOST_USER or "orders@shardoc.local",
+    EMAIL_HOST_USER or "orders@shadorc.local",
 )
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
 RESEND_FROM_EMAIL = os.environ.get(

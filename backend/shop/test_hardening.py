@@ -6,13 +6,23 @@ import uuid
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth import get_user_model
+from rest_framework.authtoken.models import Token
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
 from .admin import BranchAdminForm
-from .models import Branch, Category, Product, Service, SiteContent, SiteSettings
+from .models import (
+    Branch,
+    Category,
+    CustomerProfile,
+    Order,
+    Product,
+    Service,
+    SiteContent,
+    SiteSettings,
+)
 from .throttling import rate_limit
 
 
@@ -205,6 +215,103 @@ class SiteContentApiTests(TestCase):
             SiteContent.objects.get(pk=1).title,
             "About our bakery",
         )
+
+
+class StorefrontApiTests(TestCase):
+    def setUp(self):
+        self.branch = Branch.objects.create(
+            name="Rayfield Branch",
+            whatsapp_number="+234 801 222 3344",
+        )
+        self.category = Category.objects.create(branch=self.branch, name="Bread")
+        self.product = Product.objects.create(
+            branch=self.branch,
+            category=self.category,
+            name="Family Loaf",
+            size="Large",
+            price="1500.00",
+            description="Freshly baked bread",
+            image="",
+        )
+
+    def test_catalog_returns_active_branch_and_product_as_json(self):
+        response = self.client.get(
+            reverse("api_catalog"),
+            HTTP_ORIGIN="https://shadorc-shop.vercel.app",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["products"][0]["id"], self.product.id)
+        self.assertEqual(
+            response["Access-Control-Allow-Origin"],
+            "https://shadorc-shop.vercel.app",
+        )
+
+    def test_registration_and_login_issue_token_authentication(self):
+        register_response = self.client.post(
+            reverse("api_register"),
+            json.dumps({
+                "full_name": "Amina Baker",
+                "email": "amina@example.com",
+                "phone": "+2348012345678",
+                "password1": "Fresh-Loaf!Jos-2026-Strong",
+                "password2": "Fresh-Loaf!Jos-2026-Strong",
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(register_response.status_code, 201)
+        token = register_response.json()["token"]
+        login_response = self.client.post(
+            reverse("api_login"),
+            json.dumps({
+                "email": "amina@example.com",
+                "password": "Fresh-Loaf!Jos-2026-Strong",
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(login_response.status_code, 200)
+        self.assertEqual(login_response.json()["token"], token)
+        self.assertEqual(login_response.json()["profile"]["full_name"], "Amina Baker")
+
+    def test_order_api_requires_token_and_saves_valid_order(self):
+        payload = {
+            "items": [{
+                "id": self.product.id,
+                "branchId": self.branch.id,
+                "quantity": 2,
+            }],
+        }
+        unauthenticated = self.client.post(
+            reverse("api_create_order"),
+            json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(unauthenticated.status_code, 401)
+
+        user = get_user_model().objects.create_user(
+            username="customer@example.com",
+            email="customer@example.com",
+            password="test-password",
+        )
+        CustomerProfile.objects.create(
+            user=user,
+            full_name="Amina Baker",
+            phone="+2348012345678",
+        )
+        token, _ = Token.objects.get_or_create(user=user)
+        response = self.client.post(
+            reverse("api_create_order"),
+            json.dumps(payload),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {token.key}",
+        )
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(Order.objects.count(), 1)
+        self.assertEqual(Order.objects.get().items.get().quantity, 2)
+        self.assertIn("whatsapp_url", response.json()["orders"][0])
 
 
 class StorefrontCacheTests(TestCase):

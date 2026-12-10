@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import re
 import uuid
 from decimal import Decimal
 
@@ -13,9 +14,16 @@ from .image_utils import optimize_image_field
 
 
 phone_validator = RegexValidator(
-    regex=r"^\+?[0-9][0-9\s-]{7,14}$",
-    message="Enter a valid WhatsApp number, including country code.",
+    regex=r"^(?:0[789](?:[\s-]?\d){9}|\+234[\s-]?[789](?:[\s-]?\d){9})$",
+    message=(
+        "Enter a valid Nigerian mobile number, such as 08031234567 "
+        "or +2348031234567."
+    ),
 )
+
+
+def normalize_phone_number(value):
+    return re.sub(r"[\s-]", "", value)
 
 
 class Branch(models.Model):

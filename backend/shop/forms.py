@@ -1,10 +1,16 @@
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import SetPasswordForm
-from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
-from .models import Branch, CustomerProfile, Service, SiteContent, phone_validator
+from .models import (
+    Branch,
+    CustomerProfile,
+    Service,
+    SiteContent,
+    normalize_phone_number,
+    phone_validator,
+)
 
 
 class CustomerRegistrationForm(forms.Form):
@@ -12,7 +18,8 @@ class CustomerRegistrationForm(forms.Form):
     email = forms.EmailField(max_length=150)
     phone = forms.CharField(max_length=20, validators=[phone_validator])
     password1 = forms.CharField(
-        label="Password",
+        label="Password (at least 6 characters)",
+        min_length=6,
         strip=False,
         widget=forms.PasswordInput,
     )
@@ -28,6 +35,9 @@ class CustomerRegistrationForm(forms.Form):
             field.widget.attrs["class"] = (
                 "mt-2 w-full rounded-lg border border-stone-300 px-3 py-3"
             )
+        self.fields["phone"].widget.attrs.update(
+            {"inputmode": "tel", "autocomplete": "tel", "maxlength": "20"}
+        )
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
@@ -36,20 +46,15 @@ class CustomerRegistrationForm(forms.Form):
             raise ValidationError("An account already exists for this email address.")
         return email
 
+    def clean_phone(self):
+        return normalize_phone_number(self.cleaned_data["phone"])
+
     def clean(self):
         cleaned_data = super().clean()
         password1 = cleaned_data.get("password1")
         password2 = cleaned_data.get("password2")
-        email = cleaned_data.get("email")
         if password1 and password2 and password1 != password2:
             self.add_error("password2", "The passwords do not match.")
-        if password1 and email:
-            user_model = get_user_model()
-            candidate = user_model(username=email, email=email)
-            try:
-                validate_password(password1, user=candidate)
-            except ValidationError as error:
-                self.add_error("password1", error)
         return cleaned_data
 
     def save(self):
@@ -85,6 +90,9 @@ class RetailerRegistrationForm(forms.Form):
             field.widget.attrs["class"] = (
                 "mt-2 w-full rounded-lg border border-stone-300 px-3 py-3"
             )
+        self.fields["phone"].widget.attrs.update(
+            {"inputmode": "tel", "autocomplete": "tel", "maxlength": "20"}
+        )
 
     def clean_full_name(self):
         return self.cleaned_data["full_name"].strip()
@@ -93,7 +101,7 @@ class RetailerRegistrationForm(forms.Form):
         return self.cleaned_data["business_name"].strip()
 
     def clean_phone(self):
-        return self.cleaned_data["phone"].strip()
+        return normalize_phone_number(self.cleaned_data["phone"])
 
     def clean_email(self):
         return self.cleaned_data["email"].strip().lower()
