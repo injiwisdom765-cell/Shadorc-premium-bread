@@ -10,4 +10,3 @@ djangorestframework>=3.16,<4
 whitenoise>=6.8,<7
 psycopg[binary]>=3.2.1,<4
 mysqlclient>=2.2,<3
-gunicorn>=23,<24

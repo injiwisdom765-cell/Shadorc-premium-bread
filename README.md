@@ -41,13 +41,6 @@ Django Admin.
 If your virtual environment is elsewhere, activate it and use `python` instead
 of the explicit interpreter path.
 
-## Deploy on Render
-
-The repository includes `render.yaml` and targets the `backend/` directory.
-Create the Blueprint in Render, then provide the three Cloudinary environment
-values for persistent media uploads. Render creates the PostgreSQL database
-and injects `DATABASE_URL` automatically.
-
 ## Deploy on PythonAnywhere
 
 1. Push the repository to GitHub. Create a PythonAnywhere account and a
