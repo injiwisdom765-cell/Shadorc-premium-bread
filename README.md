@@ -50,8 +50,8 @@ of the explicit interpreter path.
 
    ```bash
    cd ~
-   git clone https://github.com/nanzingsolomonjohn2008-del/Shadorc-Premium-Bread.git
-   cd Shadorc-Premium-Bread/backend
+   git clone https://github.com/injiwisdom765-cell/Shadorc-premium-bread.git
+   cd Shadorc-premium-bread/backend
    mkvirtualenv --python=/usr/bin/python3.12 shadorc-venv
    pip install -r requirements.txt
    ```
@@ -72,7 +72,7 @@ of the explicit interpreter path.
 5. Add the production configuration to the same `backend/.env` file:
 
    ```bash
-   cd ~/Shadorc-Premium-Bread/backend
+   cd ~/Shadorc-premium-bread/backend
    nano .env
    ```
 
@@ -99,7 +99,7 @@ of the explicit interpreter path.
    import os
    import sys
 
-   project = "/home/yourusername/Shadorc-Premium-Bread/backend"
+   project = "/home/yourusername/Shadorc-premium-bread/backend"
    if project not in sys.path:
        sys.path.insert(0, project)
 
@@ -111,7 +111,7 @@ of the explicit interpreter path.
 7. Run migrations, collect static files, and create the administrator:
 
    ```bash
-   cd ~/Shadorc-Premium-Bread/backend
+   cd ~/Shadorc-premium-bread/backend
    workon shadorc-venv
    python manage.py migrate
    python manage.py collectstatic --noinput
@@ -119,7 +119,7 @@ of the explicit interpreter path.
    ```
 
 8. Set both **Source code** and **Working directory** in PythonAnywhere to
-   `/home/yourusername/Shadorc-Premium-Bread/backend`, then click **Reload**.
+   `/home/yourusername/Shadorc-premium-bread/backend`, then click **Reload**.
    Open `https://yourusername.pythonanywhere.com/` for the storefront and
    `https://yourusername.pythonanywhere.com/admin/` for Django Admin.
 
