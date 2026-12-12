@@ -19,8 +19,6 @@
             </a>
             <nav class="flex flex-wrap items-center gap-4 text-sm font-semibold text-stone-600" aria-label="Main navigation">
                 <a href="{% url 'home' %}">Home</a>
-                <a href="{% url 'about' %}">About</a>
-                <a href="{% url 'services' %}">Our Services</a>
             </nav>
         </div>
     </header>
@@ -30,6 +28,10 @@
     </main>
 
     <footer class="bg-bakery-900 px-4 py-6 text-center text-sm text-stone-300">
+        <nav class="mb-3 flex flex-wrap justify-center gap-4" aria-label="Footer navigation">
+            <a href="{% url 'about' %}">About</a>
+            <a href="{% url 'services' %}">Our Services</a>
+        </nav>
         <p>&copy; 2026 Shadorc Premium Bread Bakery Ltd. All Rights Reserved.</p>
     </footer>
 </body>
