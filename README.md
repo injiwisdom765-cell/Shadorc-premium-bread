@@ -1,5 +1,7 @@
 # Shadorc Premium Bread — Django / PythonAnywhere
 
+Business website for Shadorc Premium Bread.
+
 This deployment uses the existing Django application for both the customer
 storefront and backend. Django serves the HTML templates and static assets,
 provides JSON API endpoints, and keeps Django Admin available.
