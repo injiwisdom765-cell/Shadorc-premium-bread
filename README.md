@@ -46,6 +46,15 @@ of the explicit interpreter path.
 1. Push the repository to GitHub. Create a PythonAnywhere account and a
    **Web** app using a Python version supported by the installed Django
    version.
+
+   A free PythonAnywhere site uses
+   `https://<your-PythonAnywhere-username>.pythonanywhere.com`. If the username
+   `shadorcpremiumbread` is available when you sign up, your site URL will be
+   `https://shadorcpremiumbread.pythonanywhere.com`. A custom domain such as
+   `shadorcpremiumbread.com` requires a paid PythonAnywhere account. Check
+   PythonAnywhere's [free-account features](https://help.pythonanywhere.com/pages/FreeAccountsFeatures/)
+   before deployment: new free accounts may not include MySQL, so use the
+   SQLite option below unless MySQL is available on your account.
 2. Open a PythonAnywhere Bash console:
 
    ```bash
@@ -61,7 +70,8 @@ of the explicit interpreter path.
 3. In the **Web** tab, choose the same Python version and set the virtualenv
    path to `/home/yourusername/.virtualenvs/shadorc-venv`.
 4. Create `backend/.env` on PythonAnywhere with your database configuration.
-   Choose one database:
+   For a new free account, use SQLite unless MySQL is available to you. Choose
+   one database:
    - PythonAnywhere MySQL: `DB_ENGINE=mysql`,
      `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, and `MYSQL_HOST`
      (plus `MYSQL_PORT` if your database details provide it).
@@ -127,6 +137,10 @@ The local `db.sqlite3` is intentionally ignored by Git and is not included in
 a deployment. Migrations create the schema on PythonAnywhere; add products
 and branches in Django Admin, or separately export/import your existing
 records if you need to transfer local data.
+
+Password reset codes are emailed through Resend, so configure the Resend
+settings in Django Admin before enabling password reset in production.
+Customer registration and login do not require Resend.
 
 ## JSON API
 
