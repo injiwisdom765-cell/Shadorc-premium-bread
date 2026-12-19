@@ -113,13 +113,11 @@
                 <div class="branch-selection-heading">
                     <span class="text-bakery-600 font-bold uppercase text-xs tracking-widest">Made fresh near you</span>
                     <h2 class="font-serif text-3xl font-extrabold text-bakery-900 mt-1">{% if current_order_type == "retailer" %}Choose a Branch for Retail / Bulk Order{% else %}Choose Your Order Branch{% endif %}</h2>
-                    <p class="text-stone-600 text-sm mt-1">Select a branch to view its products.</p>
                 </div>
                 <div class="city-choice-grid" role="group" aria-label="Choose a city">
                     <button type="button" class="city-choice" data-city="jos" aria-pressed="false">Jos</button>
                     <button type="button" class="city-choice" data-city="abuja" aria-pressed="false">Abuja</button>
                 </div>
-                <p id="city-selection-message" class="branch-selection-message" aria-live="polite">Choose a city to see its branches.</p>
                 <div class="branch-choice-grid">
                     {% for branch in branches %}
                     <button type="button" class="branch-choice" data-branch-id="{{ branch.id }}" data-branch-name="{{ branch.display_name }}" data-branch-city="{{ branch.city }}" aria-pressed="false" hidden>
@@ -134,7 +132,6 @@
                     <p class="text-stone-500 text-sm">No branches are available yet.</p>
                     {% endfor %}
                 </div>
-                <p id="selected-branch-message" class="branch-selection-message" aria-live="polite">Choose a branch to see its products.</p>
             </div>
         </section>
 
@@ -185,7 +182,6 @@
             <div class="text-center max-w-2xl mx-auto mb-10">
                 <span id="store-branch-label" class="store-branch-label" hidden></span>
                 <h2 class="font-serif text-3xl sm:text-4xl font-extrabold text-bakery-900">{% if current_order_type == "retailer" %}Retail / Bulk Products{% else %}Our Bakery Shelves{% endif %}</h2>
-                <p id="store-branch-description" class="text-stone-500 text-sm sm:text-base mt-2">Select a branch to see its products.</p>
             </div>
             <div id="category-tabs" class="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto pb-4 no-scrollbar mb-10"></div>
             <div id="product-grid" class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6"></div>
@@ -520,10 +516,6 @@
             document.getElementById("store").hidden = true;
             const popularPicks = document.getElementById("popular-picks");
             if (popularPicks) popularPicks.hidden = false;
-            document.getElementById("city-selection-message").textContent =
-                `Choose a branch in ${button.textContent.trim()}.`;
-            document.getElementById("selected-branch-message").textContent =
-                `Choose a branch in ${button.textContent.trim()} to see its products.`;
         }
         function selectBranch(button, scrollToStore = true) {
             selectedBranchId = Number(button.dataset.branchId);
@@ -534,11 +526,8 @@
             document.querySelectorAll(".branch-choice").forEach(item => {
                 item.setAttribute("aria-pressed", String(item === button));
             });
-            document.getElementById("selected-branch-message").textContent = "";
             document.getElementById("store-branch-label").textContent = `${selectedBranchName} Branch`;
             document.getElementById("store-branch-label").hidden = false;
-            document.getElementById("store-branch-description").textContent =
-                `Browse products available at ${selectedBranchName}.`;
             renderCategoryTabs();
             filterCategory("All");
             if (scrollToStore) {
@@ -592,7 +581,6 @@
         function renderProducts() {
             productGrid.innerHTML = "";
             if (!selectedBranchId) {
-                productGrid.innerHTML = '<p class="text-stone-500 text-sm col-span-full text-center">Choose a branch above to view its products.</p>';
                 return;
             }
             const filtered = products.filter(product =>
