@@ -2174,6 +2174,30 @@ class FeaturedProductsTests(TestCase):
         self.assertContains(response, "Rayfield Branch")
         self.assertContains(response, "Featured Loaf 0")
 
+    def test_featured_products_include_their_branch_city(self):
+        for city in ("jos", "abuja"):
+            branch = Branch.objects.create(
+                name=f"{city.title()} Branch",
+                city=city,
+                address=f"{city.title()} address",
+                whatsapp_number="2348030000000",
+            )
+            category = Category.objects.create(branch=branch, name="Featured Bread")
+            Product.objects.create(
+                branch=branch,
+                category=category,
+                name=f"{city.title()} Loaf",
+                size="Family",
+                price="1500.00",
+                description="Fresh bread",
+                image="",
+            )
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, 'data-city="jos"')
+        self.assertContains(response, 'data-city="abuja"')
+
 
 class ScannerPwaTests(TestCase):
     def setUp(self):

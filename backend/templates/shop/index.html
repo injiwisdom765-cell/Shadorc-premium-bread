@@ -143,7 +143,7 @@
             </div>
             <div class="featured-product-grid grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6">
                 {% for product in featured_products %}
-                <article class="featured-product-card bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+                <article class="featured-product-card bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden" data-city="{{ product.branch.city }}">
                     <div class="featured-product-branch px-5 pt-4">
                         <span class="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-bakery-800">{{ product.branch.location_label }} · {{ product.branch.display_name }}</span>
                     </div>
@@ -514,8 +514,18 @@
                 item.setAttribute("aria-pressed", "false");
             });
             document.getElementById("store").hidden = true;
+            filterFeaturedProductsByCity(selectedCity);
+        }
+        function filterFeaturedProductsByCity(city) {
             const popularPicks = document.getElementById("popular-picks");
-            if (popularPicks) popularPicks.hidden = false;
+            if (!popularPicks) return;
+            const cards = popularPicks.querySelectorAll(".featured-product-card");
+            let hasVisibleProducts = false;
+            cards.forEach(card => {
+                card.hidden = card.dataset.city !== city;
+                if (!card.hidden) hasVisibleProducts = true;
+            });
+            popularPicks.hidden = !hasVisibleProducts;
         }
         function selectBranch(button, scrollToStore = true) {
             selectedBranchId = Number(button.dataset.branchId);
