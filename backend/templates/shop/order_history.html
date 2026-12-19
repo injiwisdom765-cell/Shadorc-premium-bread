@@ -23,7 +23,12 @@
                     <h2 class="font-bold text-bakery-900">Order #{{ order.id }} — {{ order.branch.display_name }}</h2>
                     <span class="text-sm text-stone-500">{{ order.created_at|date:"M j, Y g:i A" }}</span>
                 </div>
-                <p class="mt-2 text-sm text-stone-600">Collect at: {{ order.branch.address|default:"Address not provided" }}</p>
+                <p class="mt-2 text-sm text-stone-600">{{ order.branch.location_label }} · {{ order.branch.display_name }}</p>
+                <p class="mt-1 text-sm text-stone-600">
+                    {{ order.get_fulfillment_method_display }}:
+                    {% if order.fulfillment_method == "shipping" %}{{ order.delivery_address }}{% else %}{{ order.branch.address|default:"Address not provided" }}{% endif %}
+                </p>
+                {% if order.fulfillment_method == "shipping" %}<p class="mt-1 text-xs text-stone-500">Shipping fee is confirmed and collected separately by the branch.</p>{% endif %}
                 <p class="mt-1 text-xs text-stone-500">Branch hours: {{ order.branch.opening_hours|default:"Hours not provided" }}</p>
                 <ul class="mt-4 space-y-2 text-sm">
                     {% for item in order.items.all %}

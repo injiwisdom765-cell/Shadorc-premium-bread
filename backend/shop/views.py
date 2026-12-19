@@ -20,6 +20,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import validate_email
+from django.core.signing import BadSignature, TimestampSigner
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.db import transaction
@@ -38,6 +39,7 @@ from .email_utils import (
     send_branch_order_email,
     send_order_email,
     send_password_reset_code,
+    send_email_verification,
 )
 from .forms import (
     BranchNotificationEmailForm,
@@ -299,12 +301,25 @@ def _render_store(request, order_type):
         timeout=STOREFRONT_CACHE_TIMEOUT,
     )
     customer_profile = None
+    preferred_branch = None
     if request.user.is_authenticated:
-        customer_profile = CustomerProfile.objects.filter(user=request.user).first()
+        customer_profile = (
+            CustomerProfile.objects.filter(user=request.user)
+            .select_related("preferred_branch")
+            .first()
+        )
+        if (
+            customer_profile
+            and customer_profile.preferred_branch
+            and customer_profile.preferred_branch.is_active
+        ):
+            preferred_branch = customer_profile.preferred_branch
     return render(request, "shop/index.html", {
         **storefront_data,
         "site_settings": site_settings,
         "customer_profile": customer_profile,
+        "preferred_branch_id": preferred_branch.pk if preferred_branch else "",
+        "preferred_city": preferred_branch.city if preferred_branch else "",
         "current_order_type": order_type,
         "service_fee": site_settings.service_fee,
         "paystack_enabled": paystack_enabled,
@@ -392,9 +407,57 @@ def register_customer(request):
     form = CustomerRegistrationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
+        try:
+            token = TimestampSigner(
+                salt="shop.email-verification",
+            ).sign(str(user.pk))
+            verification_url = request.build_absolute_uri(
+                reverse("verify_email", args=[token])
+            )
+            send_email_verification(user.email, verification_url)
+        except ResendError:
+            logger.exception("Could not send account verification email.")
         login(request, user)
         return redirect("home")
     return render(request, "shop/register.html", {"form": form})
+
+
+@login_required
+@require_POST
+@rate_limit("email-verification-resend", limit=5, period=3600)
+def resend_email_verification(request):
+    profile = CustomerProfile.objects.filter(user=request.user).first()
+    if not profile or profile.email_verified:
+        return redirect("customer_profile_settings")
+    token = TimestampSigner(salt="shop.email-verification").sign(str(request.user.pk))
+    verification_url = request.build_absolute_uri(
+        reverse("verify_email", args=[token])
+    )
+    try:
+        send_email_verification(request.user.email, verification_url)
+    except ResendError:
+        logger.exception("Could not resend account verification email.")
+    return redirect("customer_profile_settings")
+
+
+@require_GET
+def verify_email(request, token):
+    try:
+        user_id = TimestampSigner(
+            salt="shop.email-verification",
+        ).unsign(token, max_age=86400)
+        user = get_user_model().objects.filter(
+            pk=int(user_id),
+            is_active=True,
+        ).first()
+    except (BadSignature, TypeError, ValueError, OverflowError):
+        user = None
+    if user:
+        CustomerProfile.objects.filter(user=user).update(email_verified=True)
+        message = "Your email address has been verified."
+    else:
+        message = "This verification link is invalid or has expired."
+    return render(request, "shop/email_verified.html", {"message": message})
 
 
 @rate_limit("customer-login", limit=10, period=60)
@@ -795,6 +858,25 @@ def _prepare_checkout(request, payload, require_whatsapp=False):
         for branch_id, order_type in branch_orders
         if order_type == "retailer"
     }
+    fulfillment_method = payload.get("fulfillment_method", "pickup")
+    if retailer_branch_ids and (
+        not isinstance(fulfillment_method, str)
+        or fulfillment_method not in {"pickup", "shipping"}
+    ):
+        raise CheckoutError("Choose store pickup or shipping for your bulk order.")
+    if not retailer_branch_ids:
+        fulfillment_method = "pickup"
+    delivery_address = payload.get("delivery_address", "")
+    if not isinstance(delivery_address, str):
+        raise CheckoutError("Enter a valid street address for shipping.")
+    delivery_address = delivery_address.strip()
+    if fulfillment_method == "shipping":
+        if not delivery_address:
+            raise CheckoutError("Enter a street address for shipping.")
+        if len(delivery_address) > 1000:
+            raise CheckoutError("The shipping address must be 1,000 characters or fewer.")
+    else:
+        delivery_address = ""
     for branch_id in retailer_branch_ids:
         branch = branch_records[branch_id]
         branch_items = branch_orders[(branch_id, "retailer")]
@@ -809,7 +891,7 @@ def _prepare_checkout(request, payload, require_whatsapp=False):
                 f"Your subtotal is ₦{subtotal:,.2f}."
             )
     pickup_time = None
-    if retailer_branch_ids:
+    if retailer_branch_ids and fulfillment_method == "pickup":
         pickup_date = payload.get("pickup_date")
         pickup_clock = payload.get("pickup_time")
         if not isinstance(pickup_date, str) or not isinstance(pickup_clock, str):
@@ -852,16 +934,21 @@ def _prepare_checkout(request, payload, require_whatsapp=False):
         "branch_orders": branch_orders,
         "branch_records": branch_records,
         "pickup_time": pickup_time,
+        "fulfillment_method": fulfillment_method,
+        "delivery_address": delivery_address,
     }
 
 
 def _create_orders(checkout, payment_method, reference="", service_fee=Decimal("0.00")):
     orders = []
     whatsapp_links = []
+    preferred_branch = None
     for order_index, ((branch_id, order_type), branch_items) in enumerate(
         checkout["branch_orders"].items()
     ):
         branch = checkout["branch_records"][branch_id]
+        if preferred_branch is None:
+            preferred_branch = branch
         total = sum(
             (product.price * quantity for product, quantity in branch_items),
             Decimal("0"),
@@ -869,6 +956,17 @@ def _create_orders(checkout, payment_method, reference="", service_fee=Decimal("
         order = Order.objects.create(
             branch=branch,
             order_type=order_type,
+            fulfillment_method=(
+                checkout["fulfillment_method"]
+                if order_type == "retailer"
+                else "pickup"
+            ),
+            delivery_address=(
+                checkout["delivery_address"]
+                if order_type == "retailer"
+                and checkout["fulfillment_method"] == "shipping"
+                else ""
+            ),
             customer=checkout["customer"],
             customer_name=checkout["customer_name"],
             retailer_business_name=(
@@ -892,14 +990,21 @@ def _create_orders(checkout, payment_method, reference="", service_fee=Decimal("
         )
         orders.append(order)
         whatsapp_lines = [
-            "*Hello! I would like to place an order for Shop Pickup:*",
+            "*Hello! I would like to place an order:*",
+            f"*City/State: {branch.location_label}*",
             f"*Branch ID: {branch.id}*",
-            f"*Pickup Branch: {branch.display_name}*",
-            f"*Pickup Address: {branch.address or 'Address not provided'}*",
+            f"*Order Fulfillment: {order.get_fulfillment_method_display()}*",
+            f"*Branch: {branch.display_name}*",
+            f"*Branch Address: {branch.address or 'Address not provided'}*",
             f"*Branch Hours: {branch.opening_hours or 'Hours not provided'}*",
             f"*Order Type: {order_type}*",
         ]
-        if order_type == "retailer":
+        if order.fulfillment_method == "shipping":
+            whatsapp_lines.append(f"*Delivery Street Address: {order.delivery_address}*")
+            whatsapp_lines.append(
+                "*Shipping fee: To be confirmed and collected separately.*"
+            )
+        elif order_type == "retailer":
             pickup_time = timezone.localtime(checkout["pickup_time"])
             whatsapp_lines.append(
                 f"*Pickup Date and Time: {pickup_time.strftime('%d %b %Y, %I:%M %p')}*"
@@ -941,12 +1046,19 @@ def _create_orders(checkout, payment_method, reference="", service_fee=Decimal("
                 "order_id": order.id,
                 "branch_id": branch.id,
                 "branch_name": branch.display_name,
+                "branch_location": branch.location_label,
+                "fulfillment_method": order.fulfillment_method,
                 "order_type": order_type,
                 "whatsapp_url": (
                     f"https://wa.me/{digits}"
                     f"?text={quote(chr(10).join(whatsapp_lines))}"
                 ),
             })
+    customer = checkout["customer"]
+    if customer and preferred_branch:
+        CustomerProfile.objects.filter(user=customer).update(
+            preferred_branch=preferred_branch,
+        )
     return orders, whatsapp_links
 
 
@@ -1283,7 +1395,7 @@ def paystack_webhook(request):
 def branch_notification_email(request):
     branch = get_object_or_404(
         Branch,
-        staff_user=request.user,
+        manager=request.user,
         is_active=True,
     )
     form = BranchNotificationEmailForm(
@@ -1324,7 +1436,7 @@ def payment_receipt(request, order_id):
 @staff_member_required(login_url="/account/login/")
 def branch_verify_order(request, order_id):
     if not request.user.is_superuser:
-        branch = Branch.objects.filter(staff_user=request.user, is_active=True).first()
+        branch = Branch.objects.filter(manager=request.user, is_active=True).first()
         if not branch:
             return HttpResponse("You are not assigned to an active branch.", status=403)
         branch_id = branch.pk
@@ -1364,7 +1476,7 @@ def branch_verify_order(request, order_id):
 @staff_member_required(login_url="/account/login/")
 def branch_scanner(request):
     if not request.user.is_superuser and not Branch.objects.filter(
-        staff_user=request.user,
+        manager=request.user,
         is_active=True,
     ).exists():
         return HttpResponse("You are not assigned to an active branch.", status=403)
@@ -1375,7 +1487,7 @@ def branch_scanner(request):
 @require_POST
 def scanner_order_action(request):
     if not request.user.is_superuser:
-        branch = Branch.objects.filter(staff_user=request.user, is_active=True).first()
+        branch = Branch.objects.filter(manager=request.user, is_active=True).first()
         if not branch:
             return JsonResponse({"result": "DENIED", "message": "No active branch assigned."}, status=403)
     else:

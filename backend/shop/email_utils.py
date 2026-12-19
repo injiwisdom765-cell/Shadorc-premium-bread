@@ -56,6 +56,18 @@ def send_password_reset_code(email, code):
     )
 
 
+def send_email_verification(email, verification_url):
+    return send_resend_email(
+        [email],
+        "Verify your Shadorc Bakery email",
+        text=(
+            "Confirm your Shadorc Bakery account email using this link:\n\n"
+            f"{verification_url}\n\n"
+            "This link expires after 24 hours."
+        ),
+    )
+
+
 def send_resend_email(recipients, subject, text=None, html=None, attachments=None):
     configuration = EmailSettings.objects.filter(pk=1).first()
     sender_email = (
@@ -167,19 +179,33 @@ def send_order_email(
         "<p>Thank you for your order. Payment is confirmed.</p>",
     ]
     for order in orders:
+        fulfillment = order.get_fulfillment_method_display()
+        destination = (
+            f"Delivery street address: {order.delivery_address}"
+            if order.fulfillment_method == "shipping"
+            else f"Pickup address: {order.branch.address or 'Address not provided'}"
+        )
         lines.extend([
-            f"{order.pickup_code} — {order.branch.display_name}",
-            f"Pickup address: {order.branch.address or 'Address not provided'}",
+            f"{order.pickup_code} — {order.branch.location_label} · {order.branch.display_name}",
+            f"Fulfillment: {fulfillment}",
+            destination,
             f"Branch hours: {order.branch.opening_hours or 'Hours not provided'}",
             f"Payment method: {order.get_payment_method_display()}",
             f"Payment status: {'PAID' if order.is_paid else 'Unpaid'}",
             "",
         ])
         html_lines.extend([
-            f"<h2>{escape(order.pickup_code)} — {escape(order.branch.display_name)}</h2>",
+            f"<h2>{escape(order.pickup_code)} — {escape(order.branch.location_label)} · {escape(order.branch.display_name)}</h2>",
             (
-                f"<p>Pickup address: {escape(order.branch.address or 'Address not provided')}"
+                f"<p>Fulfillment: {escape(fulfillment)}<br>"
+                f"{escape(destination)}"
                 f"<br>Branch hours: {escape(order.branch.opening_hours or 'Hours not provided')}</p>"
+            ),
+            (
+                "<p>Shipping fee is not included in this payment and will be "
+                "confirmed and collected separately.</p>"
+                if order.fulfillment_method == "shipping"
+                else ""
             ),
             "<strong>PAID</strong>",
             "<ul>",
@@ -232,7 +258,7 @@ def send_branch_order_email(
     scanner_url="",
 ):
     recipient = order.branch.email or (
-        order.branch.staff_user.email if order.branch.staff_user_id else ""
+        order.branch.manager.email if order.branch.manager_id else ""
     )
     if not recipient:
         logger.error("No notification email is configured for branch %s.", order.branch_id)
@@ -256,16 +282,23 @@ def send_branch_order_email(
         "<strong>PAID</strong><ul>",
     ]
     if order.order_type == "retailer":
-        pickup_time = (
-            timezone.localtime(order.pickup_time).strftime("%d %b %Y, %I:%M %p")
-            if order.pickup_time
-            else "Not selected"
-        )
         retailer_details = [
             f"Business: {order.retailer_business_name}",
             f"Email: {order.customer_email}",
-            f"Pickup date and time: {pickup_time}",
+            f"Fulfillment: {order.get_fulfillment_method_display()}",
         ]
+        if order.fulfillment_method == "shipping":
+            retailer_details.extend([
+                f"Delivery street address: {order.delivery_address}",
+                "Shipping fee: To be confirmed and collected separately.",
+            ])
+        else:
+            pickup_time = (
+                timezone.localtime(order.pickup_time).strftime("%d %b %Y, %I:%M %p")
+                if order.pickup_time
+                else "Not selected"
+            )
+            retailer_details.append(f"Pickup date and time: {pickup_time}")
         lines[2:2] = retailer_details
         html_lines.insert(
             2,
@@ -274,7 +307,9 @@ def send_branch_order_email(
         )
         html_lines.insert(
             3,
-            f"<p>Pickup date and time: {escape(pickup_time)}</p>",
+            "<p>"
+            + "<br>".join(escape(detail) for detail in retailer_details[2:])
+            + "</p>",
         )
     for item in order.items.all():
         line = f"{item.quantity} x {item.product_name} — ₦{item.line_total:,.2f}"

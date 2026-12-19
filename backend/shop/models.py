@@ -27,7 +27,18 @@ def normalize_phone_number(value):
 
 
 class Branch(models.Model):
+    CITY_CHOICES = [
+        ("jos", "Jos"),
+        ("abuja", "Abuja"),
+    ]
+
     name = models.CharField(max_length=120, blank=True, default="")
+    city = models.CharField(
+        max_length=10,
+        choices=CITY_CHOICES,
+        default="jos",
+        db_index=True,
+    )
     address = models.TextField(blank=True, default="")
     opening_hours = models.CharField(max_length=120, blank=True, default="")
     whatsapp_number = models.CharField(
@@ -63,7 +74,7 @@ class Branch(models.Model):
         help_text="Customer care phone number displayed in the store footer.",
     )
     is_active = models.BooleanField(default=True)
-    staff_user = models.OneToOneField(
+    manager = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
         blank=True,
@@ -85,6 +96,10 @@ class Branch(models.Model):
         if name:
             return name
         return f"Branch {self.pk:02d}" if self.pk else "Branch"
+
+    @property
+    def location_label(self):
+        return "Jos, Plateau State" if self.city == "jos" else "Abuja, FCT"
 
     @property
     def customer_care_tel(self):
@@ -148,10 +163,14 @@ class SiteSettings(models.Model):
 class SiteContent(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     title = models.CharField(max_length=120, default="About Shadorc")
-    subtitle = models.CharField(max_length=200, blank=True, default="Freshly baked in Jos")
+    subtitle = models.CharField(
+        max_length=200,
+        blank=True,
+        default="Freshly baked in Jos and Abuja",
+    )
     description = models.TextField(
         blank=True,
-        default="We bake fresh bread and pastries for families and businesses across Jos. Visit one of our branches or order for pickup.",
+        default="We bake fresh bread and pastries for families and businesses in Jos and Abuja. Visit one of our branches or order for pickup.",
     )
     image_url = models.URLField(blank=True, max_length=500)
 
@@ -304,6 +323,14 @@ class CustomerProfile(models.Model):
         choices=ACCOUNT_TYPE_CHOICES,
         default="customer",
     )
+    email_verified = models.BooleanField(default=True)
+    preferred_branch = models.ForeignKey(
+        Branch,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="preferred_customers",
+    )
 
     def __str__(self):
         return self.full_name
@@ -384,9 +411,13 @@ class Order(models.Model):
         ("whatsapp", "WhatsApp"),
         ("paystack", "Paystack"),
     ]
+    FULFILLMENT_METHOD_CHOICES = [
+        ("pickup", "Store pickup"),
+        ("shipping", "Shipping"),
+    ]
     ORDER_TYPE_CHOICES = Product.ORDER_TYPE_CHOICES
 
-    branch = models.ForeignKey(Branch, on_delete=models.PROTECT)
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, db_index=True)
     order_type = models.CharField(
         max_length=10,
         choices=ORDER_TYPE_CHOICES,
@@ -405,11 +436,18 @@ class Order(models.Model):
     customer_phone = models.CharField(max_length=20)
     customer_email = models.EmailField(blank=True)
     hidden_from_customer = models.BooleanField(default=False)
+    fulfillment_method = models.CharField(
+        max_length=10,
+        choices=FULFILLMENT_METHOD_CHOICES,
+        default="pickup",
+    )
+    delivery_address = models.TextField(blank=True, default="")
     pickup_time = models.DateTimeField(null=True, blank=True)
     payment_method = models.CharField(
         max_length=10,
         choices=PAYMENT_METHOD_CHOICES,
         default="whatsapp",
+        db_index=True,
     )
     payment_reference = models.CharField(max_length=100, blank=True, db_index=True)
     is_paid = models.BooleanField(default=False)
@@ -421,7 +459,7 @@ class Order(models.Model):
         decimal_places=2,
         default=Decimal("0.00"),
     )
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     receipt_sent_at = models.DateTimeField(null=True, blank=True)
     branch_notified_at = models.DateTimeField(null=True, blank=True)
     collected_at = models.DateTimeField(null=True, blank=True)

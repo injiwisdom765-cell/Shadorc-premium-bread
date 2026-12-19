@@ -1,0 +1,32 @@
+{% extends "admin/change_list.html" %}
+
+{% block content %}
+    {{ block.super }}
+    <form id="order-mark-csrf" hidden>{% csrf_token %}</form>
+    <script>
+        document.addEventListener("click", async event => {
+            const button = event.target.closest(".mark-as-sold");
+            if (!button) return;
+
+            button.disabled = true;
+            try {
+                const csrfToken = document.querySelector(
+                    "#order-mark-csrf input[name=csrfmiddlewaretoken]"
+                ).value;
+                const response = await fetch(button.dataset.markUrl, {
+                    method: "POST",
+                    headers: {
+                        "X-CSRFToken": csrfToken,
+                        "Accept": "application/json"
+                    }
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Could not mark this order as sold.");
+                window.location.reload();
+            } catch (error) {
+                button.disabled = false;
+                window.alert(error.message);
+            }
+        });
+    </script>
+{% endblock %}

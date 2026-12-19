@@ -6,6 +6,10 @@ This deployment uses the existing Django application for both the customer
 storefront and backend. Django serves the HTML templates and static assets,
 provides JSON API endpoints, and keeps Django Admin available.
 
+Checkout is WhatsApp-first: customers submit the order on the site, then choose
+to send the prepared order to the selected branch in WhatsApp. Paystack and
+Resend are optional and are not needed to deploy or accept WhatsApp orders.
+
 ```text
 repository-root/
 └── backend/
@@ -55,7 +59,9 @@ of the explicit interpreter path.
    `https://shadorcpremiumbread.pythonanywhere.com`. A custom domain such as
    `shadorcpremiumbread.com` requires a paid PythonAnywhere account. Check
    PythonAnywhere's [free-account features](https://help.pythonanywhere.com/pages/FreeAccountsFeatures/)
-   before deployment: new free accounts may not include MySQL, so use the
+   before deployment. Free accounts have limited resources and expire after
+   one month, so use one for a trial only, not as the permanent host for a
+   business storefront. New free accounts may not include MySQL, so use the
    SQLite option below unless MySQL is available on your account.
 2. Open a PythonAnywhere Bash console:
 
@@ -96,14 +102,12 @@ of the explicit interpreter path.
    DJANGO_SECRET_KEY=<a-long-random-secret>
    DJANGO_ALLOWED_HOSTS=yourusername.pythonanywhere.com
    DJANGO_CSRF_TRUSTED_ORIGINS=https://yourusername.pythonanywhere.com
-   CLOUDINARY_CLOUD_NAME=<your-cloud-name>
-   CLOUDINARY_API_KEY=<your-api-key>
-   CLOUDINARY_API_SECRET=<your-api-secret>
+   DJANGO_MEDIA_ROOT=/home/yourusername/media
    ```
 
-   Cloudinary credentials are required when `DJANGO_DEBUG=False`; product and
-   store images uploaded through Django Admin are then stored in Cloudinary.
-   Never commit these secret values to Git.
+   Create the media directory with `mkdir -p /home/yourusername/media`.
+   Cloudinary is optional; without its credentials, Django stores uploaded
+   product and store images in this media directory.
 6. Edit the WSGI configuration file linked from the Web tab. Replace its
    Django section with the following, changing `yourusername`:
 
@@ -130,19 +134,39 @@ of the explicit interpreter path.
    python manage.py createsuperuser
    ```
 
-8. Set both **Source code** and **Working directory** in PythonAnywhere to
+8. In the **Web** tab, add a static files mapping:
+   - URL: `/media/`
+   - Directory: `/home/yourusername/media`
+
+   WhiteNoise serves the collected `/static/` files. Set both **Source code**
+   and **Working directory** in PythonAnywhere to
    `/home/yourusername/Shadorc-premium-bread/backend`, then click **Reload**.
    Open `https://yourusername.pythonanywhere.com/` for the storefront and
    `https://yourusername.pythonanywhere.com/admin/` for Django Admin.
+9. In Django Admin, create active branches, add a valid WhatsApp number for
+   each branch, and add categories and products. Place a test order, open the
+   generated WhatsApp link, and press **Send** to deliver it to the branch.
+   Django records the order before opening WhatsApp; the customer must send the
+   prefilled message. No API credentials are required for this flow.
+
+Customers select Jos or Abuja and then a branch. Signed-in customers' most
+recently ordered branch is saved on their profile and preselected on their next
+visit; they can choose another city or branch whenever they want. Footer shortcuts
+select Plateau State (Jos) or Abuja (FCT) and jump to branch selection. Retail / bulk
+checkout offers store pickup (with a pickup date and time) or shipping (with a
+street address). Shipping fees are not calculated or included in Paystack totals;
+the branch confirms and collects that fee separately.
 
 The local `db.sqlite3` is intentionally ignored by Git and is not included in
 a deployment. Migrations create the schema on PythonAnywhere; add products
 and branches in Django Admin, or separately export/import your existing
 records if you need to transfer local data.
 
-Password reset codes are emailed through Resend, so configure the Resend
-settings in Django Admin before enabling password reset in production.
-Customer registration and login do not require Resend.
+Paystack is disabled until a superuser configures its public and secret keys in
+Django Admin and each branch is configured to receive payments. Resend is
+needed for password-reset and email notifications; those email features will
+not work until its API key and a verified sender are configured. Neither service
+is required for WhatsApp orders, customer registration, or login.
 
 ## JSON API
 
@@ -154,6 +178,5 @@ Django REST Framework endpoints are available alongside the Django pages:
 - `POST /api/orders/` with `Authorization: Bearer <token>`
 
 The API uses the same Django database, product models, stock checks, and
-ordering validation as the existing storefront. Django CORS allows HTTPS
-Vercel origins. For a custom origin, set the comma-separated
-`DJANGO_CORS_ALLOWED_ORIGINS` environment variable.
+ordering validation as the existing storefront. CORS is only needed if a
+separate frontend is hosted on another domain.

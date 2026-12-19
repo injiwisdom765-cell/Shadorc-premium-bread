@@ -4,7 +4,9 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.models import LogEntry
 from django.core.exceptions import ImproperlyConfigured
-from django.http import HttpResponseForbidden, JsonResponse
+from django.db import transaction
+from django.http import HttpResponseForbidden, HttpResponseNotAllowed, JsonResponse
+from django.utils.html import format_html
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils import timezone
@@ -336,6 +338,7 @@ class BranchAdminForm(forms.ModelForm):
         model = Branch
         fields = (
             "name",
+            "city",
             "address",
             "opening_hours",
             "minimum_retailer_order_amount",
@@ -345,7 +348,7 @@ class BranchAdminForm(forms.ModelForm):
             "account_number",
             "bank_account_name",
             "customer_care_number",
-            "staff_user",
+            "manager",
             "is_active",
         )
 
@@ -355,10 +358,14 @@ class BranchAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["name"].label = "Branch Name"
+        self.fields["city"].required = False
+        self.fields["city"].initial = "jos"
         self.fields["address"].label = "Branch Location/Address"
         self.fields["email"].label = "Branch Payment Receipt Email"
         self.fields["email"].help_text = (
-            "Payment receipts and paid-order notices with a QR scanner link go here. Assign a staff user so the scanner link can be used after signing in; if this is blank, the assigned staff user's email is used."
+            "Payment receipts and paid-order notices with a QR scanner link go here. "
+            "Assign a manager so the scanner link can be used after signing in; if "
+            "this is blank, the manager's email is used."
         )
         self.fields["bank_code"].widget.attrs["data-resolve-url"] = reverse(
             "admin:shop_branch_resolve_account"
@@ -373,6 +380,8 @@ class BranchAdminForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        if not cleaned_data.get("city"):
+            cleaned_data["city"] = "jos"
         if self.errors:
             return cleaned_data
 
@@ -390,15 +399,15 @@ class BranchAdminForm(forms.ModelForm):
             self.add_error("bank_code", "Choose a bank from Paystack's bank list.")
             return cleaned_data
 
-        staff_user = cleaned_data.get("staff_user")
+        manager = cleaned_data.get("manager")
         branch_email = (
             cleaned_data.get("email")
-            or (staff_user.email if staff_user else "")
+            or (manager.email if manager else "")
         )
         if not branch_email:
             self.add_error(
                 "email",
-                "Enter a notification email or assign a staff user with an email.",
+                "Enter a notification email or assign a manager with an email.",
             )
             return cleaned_data
 
@@ -436,6 +445,7 @@ class BranchAdmin(admin.ModelAdmin):
     form = BranchAdminForm
     fields = (
         "name",
+        "city",
         "address",
         "opening_hours",
         "minimum_retailer_order_amount",
@@ -446,13 +456,14 @@ class BranchAdmin(admin.ModelAdmin):
         "bank_account_name",
         "paystack_subaccount_code",
         "customer_care_number",
-        "staff_user",
+        "manager",
         "is_active",
     )
     readonly_fields = ("paystack_subaccount_code",)
     list_display = (
         "name",
-        "staff_user",
+        "city",
+        "manager",
         "address",
         "opening_hours",
         "minimum_retailer_order_amount",
@@ -464,7 +475,14 @@ class BranchAdmin(admin.ModelAdmin):
         "is_active",
     )
     list_filter = ("is_active",)
-    search_fields = ("name", "address", "whatsapp_number", "customer_care_number", "bank_account_name")
+    search_fields = (
+        "name",
+        "city",
+        "address",
+        "whatsapp_number",
+        "customer_care_number",
+        "bank_account_name",
+    )
     inlines = [CategoryInline, ProductInline, BranchOrderInline]
 
     def get_form(self, request, obj=None, **kwargs):
@@ -525,9 +543,9 @@ class BranchAdmin(admin.ModelAdmin):
         return request.user.is_active and request.user.is_superuser
 
     def save_model(self, request, obj, form, change):
-        if obj.staff_user_id:
-            obj.staff_user.is_staff = True
-            obj.staff_user.save(update_fields=["is_staff"])
+        if obj.manager_id:
+            obj.manager.is_staff = True
+            obj.manager.save(update_fields=["is_staff"])
         super().save_model(request, obj, form, change)
 
 
@@ -540,7 +558,7 @@ class CategoryAdmin(admin.ModelAdmin):
     def has_module_permission(self, request):
         return request.user.is_active and (
             request.user.is_superuser
-            or Branch.objects.filter(staff_user=request.user).exists()
+            or Branch.objects.filter(manager=request.user).exists()
         )
 
     def has_view_permission(self, request, obj=None):
@@ -559,7 +577,7 @@ class CategoryAdmin(admin.ModelAdmin):
         queryset = super().get_queryset(request)
         if request.user.is_superuser:
             return queryset
-        return queryset.filter(branch__staff_user=request.user)
+        return queryset.filter(branch__manager=request.user)
 
     def get_readonly_fields(self, request, obj=None):
         if request.user.is_superuser:
@@ -577,7 +595,7 @@ class ProductAdmin(admin.ModelAdmin):
     def has_module_permission(self, request):
         return request.user.is_active and (
             request.user.is_superuser
-            or Branch.objects.filter(staff_user=request.user).exists()
+            or Branch.objects.filter(manager=request.user).exists()
         )
 
     def has_view_permission(self, request, obj=None):
@@ -596,7 +614,7 @@ class ProductAdmin(admin.ModelAdmin):
         queryset = super().get_queryset(request)
         if request.user.is_superuser:
             return queryset
-        return queryset.filter(branch__staff_user=request.user)
+        return queryset.filter(branch__manager=request.user)
 
     def get_readonly_fields(self, request, obj=None):
         if request.user.is_superuser:
@@ -644,17 +662,27 @@ class OrderItemInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ("id", "customer_name", "retailer_business_name", "customer_phone", "customer_email", "branch", "order_type", "payment_method", "payment_status", "paid_at", "status", "total_amount", "created_at")
+    change_list_template = "admin/shop/order/change_list.html"
+    list_display = ("id", "customer_name", "retailer_business_name", "customer_phone", "customer_email", "branch", "order_type", "fulfillment_method", "payment_method", "payment_status", "mark_as_sold", "paid_at", "status", "total_amount", "created_at")
     list_filter = ("status", "payment_method", "order_type", "is_paid", "branch", "created_at")
     search_fields = ("customer_name", "retailer_business_name", "customer_phone", "customer_email", "payment_reference")
-    readonly_fields = ("branch", "order_type", "customer", "customer_name", "retailer_business_name", "customer_phone", "customer_email", "pickup_time", "payment_method", "payment_reference", "is_paid", "paid_at", "status", "total_amount", "created_at")
+    readonly_fields = ("branch", "order_type", "fulfillment_method", "delivery_address", "customer", "customer_name", "retailer_business_name", "customer_phone", "customer_email", "pickup_time", "payment_method", "payment_reference", "is_paid", "paid_at", "status", "total_amount", "created_at")
     inlines = [OrderItemInline]
-    actions = ["mark_whatsapp_orders_as_paid"]
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                "<int:object_id>/mark-as-sold/",
+                self.admin_site.admin_view(self.mark_as_sold_view),
+                name="shop_order_mark_as_sold",
+            ),
+        ]
+        return custom_urls + super().get_urls()
 
     def has_module_permission(self, request):
         return request.user.is_active and (
             request.user.is_superuser
-            or Branch.objects.filter(staff_user=request.user).exists()
+            or Branch.objects.filter(manager=request.user).exists()
         )
 
     def has_view_permission(self, request, obj=None):
@@ -673,28 +701,68 @@ class OrderAdmin(admin.ModelAdmin):
         queryset = super().get_queryset(request)
         if request.user.is_superuser:
             return queryset
-        return queryset.filter(branch__staff_user=request.user)
+        return queryset.filter(branch__manager=request.user)
 
     def get_list_filter(self, request):
         if request.user.is_superuser:
             return self.list_filter
         return ("status", "payment_method", "order_type", "is_paid", "created_at")
 
-    @admin.display(boolean=True, description="Paid")
-    def payment_status(self, obj):
-        return obj.is_paid
+    def get_readonly_fields(self, request, obj=None):
+        if request.user.is_superuser:
+            return self.readonly_fields
+        return tuple(field.name for field in self.model._meta.concrete_fields)
 
-    @admin.action(description="Mark selected WhatsApp orders as paid")
-    def mark_whatsapp_orders_as_paid(self, request, queryset):
-        orders = queryset.filter(payment_method="whatsapp", is_paid=False)
-        updated = 0
-        for order in orders:
-            order.is_paid = True
-            order.paid_at = timezone.now()
-            order.save(update_fields=["is_paid", "paid_at"])
-            self.log_change(request, order, "Marked WhatsApp payment as received")
-            updated += 1
-        self.message_user(request, f"{updated} WhatsApp order(s) marked as paid.")
+    @admin.display(description="Payment status")
+    def payment_status(self, obj):
+        if obj.payment_method == "paystack":
+            label = "✔ Paid (Paystack)" if obj.is_paid else "Pending (Paystack)"
+        else:
+            label = "✔ Sold (WhatsApp)" if obj.is_paid else "Pending (WhatsApp)"
+        color = "#15803d" if obj.is_paid else "#78716c"
+        return format_html('<strong style="color: {};">{}</strong>', color, label)
+
+    @admin.display(description="Sale action")
+    def mark_as_sold(self, obj):
+        if obj.payment_method != "whatsapp" or obj.is_paid:
+            return ""
+        url = reverse("admin:shop_order_mark_as_sold", args=[obj.pk])
+        return format_html(
+            '<button type="button" class="button mark-as-sold" '
+            'data-mark-url="{}" style="background:#15803d;color:white;">'
+            "Mark as Sold</button>",
+            url,
+        )
+
+    def mark_as_sold_view(self, request, object_id):
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+
+        with transaction.atomic():
+            order = (
+                Order.objects.select_for_update()
+                .filter(pk=object_id)
+                .first()
+            )
+            if not order:
+                return JsonResponse({"error": "Order not found."}, status=404)
+            if not request.user.is_superuser and not Branch.objects.filter(
+                pk=order.branch_id,
+                manager=request.user,
+            ).exists():
+                return JsonResponse({"error": "You do not manage this branch."}, status=403)
+            if order.payment_method != "whatsapp":
+                return JsonResponse(
+                    {"error": "Only WhatsApp orders can be marked as sold."},
+                    status=400,
+                )
+            if not order.is_paid:
+                order.is_paid = True
+                order.paid_at = timezone.now()
+                order.save(update_fields=["is_paid", "paid_at"])
+                self.log_change(request, order, "Marked WhatsApp order as sold")
+
+        return JsonResponse({"sold": True})
 
 
 @admin.register(LogEntry)

@@ -74,6 +74,7 @@ class CustomerRegistrationForm(forms.Form):
             full_name=full_name,
             phone=self.cleaned_data["phone"].strip(),
             account_type="customer",
+            email_verified=False,
         )
         return user
 

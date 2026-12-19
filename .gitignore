@@ -9,6 +9,7 @@ db.sqlite3
 backend/db.sqlite3
 staticfiles/
 backend/staticfiles/
+backend/cache/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

@@ -1,7 +1,7 @@
 from django.core.cache import cache
 
 
-STOREFRONT_CACHE_TIMEOUT = 60
+STOREFRONT_CACHE_TIMEOUT = 600
 STOREFRONT_CACHE_KEYS = (
     "storefront:data:customer",
     "storefront:data:retailer",

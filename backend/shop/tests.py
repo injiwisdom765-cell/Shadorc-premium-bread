@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core import mail
 from django.test import TestCase
@@ -171,9 +172,14 @@ class PaystackPayloadTests(TestCase):
 
 class StoreImageSettingsTests(TestCase):
     def test_homepage_fallback_hero_image_is_sized_for_mobile(self):
+        cache.clear()
         response = self.client.get(reverse("home"))
 
         self.assertContains(response, "fit=crop&w=480&q=60")
+        self.assertContains(response, 'data-city-shortcut="jos"')
+        self.assertContains(response, "Plateau State (Jos)")
+        self.assertContains(response, 'data-city-shortcut="abuja"')
+        self.assertContains(response, "Abuja (FCT)")
 
     def test_store_image_can_be_uploaded_through_site_settings_and_is_used_on_homepage(self):
         SiteSettings.objects.update_or_create(
@@ -260,7 +266,7 @@ class BranchNotificationEmailTests(TestCase):
             opening_hours="7am - 9pm",
             whatsapp_number="2348030000000",
             email="old-branch@example.com",
-            staff_user=self.staff_user,
+            manager=self.staff_user,
         )
         self.client.force_login(self.staff_user)
 
@@ -292,8 +298,8 @@ class BranchNotificationEmailTests(TestCase):
         self.assertEqual(self.branch.email, "old-branch@example.com")
 
     def test_staff_without_an_assigned_branch_cannot_edit_receipt_email(self):
-        self.branch.staff_user = None
-        self.branch.save(update_fields=["staff_user"])
+        self.branch.manager = None
+        self.branch.save(update_fields=["manager"])
 
         response = self.client.post(
             reverse("branch_notification_email"),
@@ -384,7 +390,7 @@ class EmailSettingsTests(TestCase):
         self.assertIn(reset_url, payload["html"])
         self.assertIn("Set new password", payload["html"])
         self.assertIn("Shadorc Premium Bread", payload["html"])
-        self.assertIn("Sent by Shadorc Premium Bread – Jos, Nigeria", payload["html"])
+        self.assertIn("Jos and Abuja, Nigeria", payload["html"])
         urlopen.assert_called_once_with(request, timeout=15)
 
     @override_settings(
@@ -470,9 +476,11 @@ class CreateOrderTests(TestCase):
         result = response.json()["orders"][0]
         self.assertEqual(result["branch_name"], self.branch.name)
         message = parse_qs(urlparse(result["whatsapp_url"]).query)["text"][0]
-        self.assertIn("*Hello! I would like to place an order for Shop Pickup:*", message)
-        self.assertIn("*Pickup Branch: Rayfield Branch*", message)
-        self.assertIn("*Pickup Address: Rayfield, Jos*", message)
+        self.assertIn("*Hello! I would like to place an order:*", message)
+        self.assertIn("*City/State: Jos, Plateau State*", message)
+        self.assertIn("*Order Fulfillment: Store pickup*", message)
+        self.assertIn("*Branch: Rayfield Branch*", message)
+        self.assertIn("*Branch Address: Rayfield, Jos*", message)
         self.assertIn("*Branch Hours: 7am - 9pm*", message)
         self.assertIn("*- 2x Family Loaf (₦10,000)*", message)
         self.assertIn("*Total: ₦10,000*", message)
@@ -480,6 +488,39 @@ class CreateOrderTests(TestCase):
         self.assertNotIn("*Pickup Time:", message)
         self.assertNotIn("email_sent", response.json())
         self.assertEqual(mail.outbox, [])
+
+    def test_signed_in_customer_branch_is_remembered_for_next_visit(self):
+        user = get_user_model().objects.create_user(
+            username="returning-customer@example.com",
+            email="returning-customer@example.com",
+            password="test-password",
+        )
+        profile = CustomerProfile.objects.create(
+            user=user,
+            full_name="Returning Customer",
+            phone="08030000000",
+        )
+        self.client.force_login(user)
+
+        response = self.client.post(
+            reverse("create_order"),
+            data=json.dumps({
+                "items": [{
+                    "id": self.product.id,
+                    "branchId": self.branch.id,
+                    "quantity": 1,
+                }],
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        profile.refresh_from_db()
+        self.assertEqual(profile.preferred_branch, self.branch)
+        home_response = self.client.get(reverse("home"))
+        self.assertEqual(home_response.context["preferred_branch_id"], self.branch.id)
+        self.assertEqual(home_response.context["preferred_city"], self.branch.city)
+        self.assertContains(home_response, "Jos, Plateau State")
 
     def test_invalid_cart_entry_returns_json_error_without_creating_order(self):
         response = self.client.post(
@@ -1157,6 +1198,62 @@ class RetailerOrderFlowTests(TestCase):
         self.assertIn("Business Name: Rita's Bakery", whatsapp_text)
         self.assertIn("Pickup Date and Time:", whatsapp_text)
 
+    def test_retail_shipping_saves_street_address_and_skips_pickup_schedule(self):
+        self.profile.account_type = "retailer"
+        self.profile.business_name = "Rita's Bakery"
+        self.profile.save(update_fields=["account_type", "business_name"])
+
+        response = self.client.post(
+            reverse("create_order"),
+            data=json.dumps({
+                "items": [{
+                    "id": self.retailer_product.id,
+                    "branchId": self.branch.id,
+                    "quantity": 2,
+                }],
+                "fulfillment_method": "shipping",
+                "delivery_address": "12 Market Road, Garki",
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        order = Order.objects.get()
+        self.assertEqual(order.fulfillment_method, "shipping")
+        self.assertEqual(order.delivery_address, "12 Market Road, Garki")
+        self.assertIsNone(order.pickup_time)
+        result = response.json()["orders"][0]
+        self.assertEqual(result["fulfillment_method"], "shipping")
+        whatsapp_text = parse_qs(urlparse(result["whatsapp_url"]).query)["text"][0]
+        self.assertIn("*City/State: Jos, Plateau State*", whatsapp_text)
+        self.assertIn("*Order Fulfillment: Shipping*", whatsapp_text)
+        self.assertIn("*Delivery Street Address: 12 Market Road, Garki*", whatsapp_text)
+        self.assertIn("*Shipping fee: To be confirmed and collected separately.*", whatsapp_text)
+        self.assertNotIn("Pickup Date and Time:", whatsapp_text)
+
+    def test_retail_shipping_requires_a_street_address(self):
+        self.profile.account_type = "retailer"
+        self.profile.business_name = "Rita's Bakery"
+        self.profile.save(update_fields=["account_type", "business_name"])
+
+        response = self.client.post(
+            reverse("create_order"),
+            data=json.dumps({
+                "items": [{
+                    "id": self.retailer_product.id,
+                    "branchId": self.branch.id,
+                    "quantity": 1,
+                }],
+                "fulfillment_method": "shipping",
+                "delivery_address": " ",
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("street address", response.json()["error"])
+        self.assertEqual(Order.objects.count(), 0)
+
     def test_retail_checkout_enforces_branch_minimum_subtotal(self):
         self.profile.account_type = "retailer"
         self.profile.business_name = "Rita's Bakery"
@@ -1293,6 +1390,53 @@ class PaystackCheckoutTests(TestCase):
             response.json()["authorization_url"],
             "https://checkout.paystack.com/test-code",
         )
+
+    @patch("shop.views.initialize_transaction")
+    @patch("shop.views.build_branch_split", return_value="SPL_test")
+    def test_paystack_shipping_keeps_shipping_fee_out_of_payment_total(
+        self,
+        build_branch_split,
+        initialize_transaction,
+    ):
+        initialize_transaction.return_value = "https://checkout.paystack.com/test-code"
+        self.product.order_type = "retailer"
+        self.product.save(update_fields=["order_type"])
+        SiteSettings.objects.update_or_create(
+            pk=1,
+            defaults={"service_fee": Decimal("0.00")},
+        )
+        user = get_user_model().objects.create_user(
+            username="bulk-customer@example.com",
+            email="bulk-customer@example.com",
+            password="test-password",
+        )
+        CustomerProfile.objects.create(
+            user=user,
+            full_name="Bulk Customer",
+            business_name="Bulk Bakery",
+            phone="08030000000",
+            account_type="retailer",
+        )
+        self.client.force_login(user)
+        payload = {
+            **self.payload,
+            "fulfillment_method": "shipping",
+            "delivery_address": "12 Market Road, Garki",
+        }
+
+        response = self.client.post(
+            reverse("initialize_paystack_payment"),
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(initialize_transaction.call_args.args[2], 500000)
+        order = Order.objects.get()
+        self.assertEqual(order.fulfillment_method, "shipping")
+        self.assertEqual(order.delivery_address, "12 Market Road, Garki")
+        self.assertEqual(order.payment_total, Decimal("5000.00"))
+        build_branch_split.assert_called_once()
 
     @patch("shop.views.initialize_transaction")
     @patch("shop.views.build_branch_split", return_value="SPL_test")
@@ -1701,7 +1845,7 @@ class BranchAdminTests(TestCase):
             "account_number": "",
             "bank_account_name": "",
             "customer_care_number": "",
-            "staff_user": "",
+            "manager": "",
             "is_active": "on",
         })
 
@@ -1766,7 +1910,7 @@ class BranchStaffAdminTests(TestCase):
             password="test-password",
             is_staff=True,
         )
-        self.branch.staff_user = staff_user
+        self.branch.manager = staff_user
         self.branch.save()
         category = Category.objects.create(branch=self.branch, name="Bread")
         other_category = Category.objects.create(
@@ -1827,20 +1971,16 @@ class BranchStaffAdminTests(TestCase):
         self.assertContains(orders, str(self.whatsapp_order.id))
         self.assertNotContains(orders, "Other Customer")
 
-    def test_branch_staff_can_mark_only_whatsapp_orders_paid_and_action_is_logged(self):
+    def test_branch_staff_can_mark_only_owned_whatsapp_order_as_sold(self):
         response = self.client.post(
-            reverse("admin:shop_order_changelist"),
-            {
-                "action": "mark_whatsapp_orders_as_paid",
-                "_selected_action": [
-                    self.whatsapp_order.id,
-                    self.paystack_order.id,
-                    self.other_branch_order.id,
-                ],
-            },
+            reverse(
+                "admin:shop_order_mark_as_sold",
+                args=[self.whatsapp_order.id],
+            ),
         )
 
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"sold": True})
         self.whatsapp_order.refresh_from_db()
         self.paystack_order.refresh_from_db()
         self.other_branch_order.refresh_from_db()
@@ -1854,10 +1994,44 @@ class BranchStaffAdminTests(TestCase):
                 content_type__model="order",
                 object_id=str(self.whatsapp_order.id),
                 action_flag=CHANGE,
-                change_message__contains="Marked WhatsApp payment",
+                change_message__contains="Marked WhatsApp order as sold",
             ).exists()
         )
         self.assertEqual(mail.outbox, [])
+
+    def test_branch_staff_cannot_mark_another_branch_order_as_sold(self):
+        response = self.client.post(
+            reverse(
+                "admin:shop_order_mark_as_sold",
+                args=[self.other_branch_order.id],
+            ),
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.other_branch_order.refresh_from_db()
+        self.assertFalse(self.other_branch_order.is_paid)
+        self.assertIsNone(self.other_branch_order.paid_at)
+
+    def test_admin_list_shows_sale_button_only_for_pending_whatsapp_orders(self):
+        self.paystack_order.is_paid = True
+        self.paystack_order.save(update_fields=["is_paid"])
+        response = self.client.get(reverse("admin:shop_order_changelist"))
+
+        self.assertContains(response, "Mark as Sold", count=1)
+        self.assertContains(response, "✔ Paid (Paystack)")
+        self.assertNotContains(response, "Pending (Paystack)")
+
+    def test_branch_staff_cannot_edit_order_or_payment_fields(self):
+        response = self.client.get(
+            reverse(
+                "admin:shop_order_change",
+                args=[self.whatsapp_order.id],
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        for field in ("branch", "payment_method", "payment_reference", "is_paid"):
+            self.assertNotContains(response, f'name="{field}"')
 
     def test_branch_staff_can_toggle_own_product_stock_with_audit_record(self):
         response = self.client.post(
@@ -1942,10 +2116,19 @@ class FooterContentTests(TestCase):
         response = self.client.get(reverse("home"))
 
         self.assertContains(response, f'data-branch-id="{branch.id}"')
-        self.assertContains(response, "<strong>Tudun Wada:</strong> Main Road, Jos")
-        self.assertContains(response, f"<strong>{branch.name}:</strong>")
+        self.assertContains(
+            response,
+            "<strong>Jos, Plateau State · Tudun Wada:</strong> Main Road, Jos",
+        )
+        self.assertContains(
+            response,
+            f"<strong>{branch.location_label} · {branch.name}:</strong>",
+        )
         self.assertContains(response, f'href="tel:{branch.customer_care_tel}"')
-        self.assertContains(response, f"<strong>{second_branch.name}:</strong>")
+        self.assertContains(
+            response,
+            f"<strong>{second_branch.location_label} · {second_branch.name}:</strong>",
+        )
         self.assertContains(response, f'href="tel:{second_branch.customer_care_tel}"')
         self.assertNotContains(response, 'href="tel:+234 803 000 0000"')
         self.assertContains(response, 'href="https://wa.me/2348030000000"')
@@ -2005,7 +2188,7 @@ class ScannerPwaTests(TestCase):
             password="test-password",
             is_staff=True,
         )
-        self.branch.staff_user = self.staff_user
+        self.branch.manager = self.staff_user
         self.branch.save()
         category = Category.objects.create(branch=self.branch, name="Bread")
         product = Product.objects.create(

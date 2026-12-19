@@ -21,7 +21,7 @@ jobs:
         working-directory: backend
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
 
-      - name: Run Django checks and tests
+      - name: Run production deployment checks
         working-directory: backend
         env:
           DJANGO_DEBUG: "False"
@@ -29,11 +29,19 @@ jobs:
           DJANGO_ALLOWED_HOSTS: "localhost,testserver"
           DJANGO_CSRF_TRUSTED_ORIGINS: "http://localhost"
           DB_ENGINE: sqlite
-          CLOUDINARY_CLOUD_NAME: "test"
-          CLOUDINARY_API_KEY: "test"
-          CLOUDINARY_API_SECRET: "test"
         run: |
           python manage.py makemigrations --check --dry-run
           python manage.py migrate --noinput
           python manage.py check --deploy
+
+      - name: Run tests
+        working-directory: backend
+        env:
+          DJANGO_DEBUG: "True"
+          DJANGO_SECRET_KEY: "github-actions-test-secret-key"
+          DJANGO_ALLOWED_HOSTS: "localhost,testserver"
+          DJANGO_CSRF_TRUSTED_ORIGINS: "http://localhost"
+          DJANGO_SECURE_SSL_REDIRECT: "False"
+          DB_ENGINE: sqlite
+        run: |
           python manage.py test

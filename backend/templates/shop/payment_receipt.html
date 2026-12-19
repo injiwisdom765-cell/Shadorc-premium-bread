@@ -11,8 +11,11 @@
     <strong>PAID</strong>
     {% for order in orders %}
     <section>
-        <h2>{{ order.pickup_code }} — {{ order.branch.display_name }}</h2>
-        <p>Pickup: {{ order.branch.address|default:"Address not provided" }}</p>
+        <h2>{{ order.pickup_code }} — {{ order.branch.location_label }} · {{ order.branch.display_name }}</h2>
+        <p>{{ order.get_fulfillment_method_display }}:
+            {% if order.fulfillment_method == "shipping" %}{{ order.delivery_address }}{% else %}{{ order.branch.address|default:"Address not provided" }}{% endif %}
+        </p>
+        {% if order.fulfillment_method == "shipping" %}<p>Shipping fee is not included and will be confirmed and collected separately.</p>{% endif %}
         <ul>
             {% for item in order.items.all %}
             <li>{{ item.quantity }} × {{ item.product_name }} — ₦{{ item.line_total|floatformat:"-2" }}</li>
@@ -21,7 +24,7 @@
         <p>Branch subtotal: ₦{{ order.total_amount|floatformat:"-2" }}</p>
         <p>Service fee: ₦{{ order.service_fee|floatformat:"-2" }}</p>
         <img src="{{ order.qr_code }}" alt="QR code for {{ order.pickup_code }}">
-        <p><a href="{% url 'branch_verify_order' order.order_id %}">Pickup verification link</a></p>
+        {% if order.fulfillment_method == "pickup" %}<p><a href="{% url 'branch_verify_order' order.order_id %}">Pickup verification link</a></p>{% endif %}
     </section>
     {% endfor %}
     <h2>Total paid: ₦{{ total_paid|floatformat:"-2" }}</h2>

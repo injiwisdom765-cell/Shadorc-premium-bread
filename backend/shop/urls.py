@@ -60,6 +60,16 @@ urlpatterns = [
         views.customer_profile_settings,
         name="customer_profile_settings",
     ),
+    path(
+        "account/email/resend/",
+        views.resend_email_verification,
+        name="resend_email_verification",
+    ),
+    path(
+        "account/email/verify/<str:token>/",
+        views.verify_email,
+        name="verify_email",
+    ),
     path("account/password-reset/", views.password_reset_request, name="password_reset"),
     path(
         "account/password-reset/done/",

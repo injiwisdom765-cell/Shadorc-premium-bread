@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Shadorc Premium Bread | Jos, Plateau State</title>
+    <title>Shadorc Bakery &amp; Pastries | Jos &amp; Abuja</title>
     {% load static %}
     <link rel="stylesheet" href="{% static 'styles.css' %}?v=7">
     <script>
@@ -21,7 +21,7 @@
 </head>
 <body class="bg-bakery-warm text-stone-800 font-sans antialiased min-h-screen flex flex-col justify-between">
     <div class="bg-bakery-900 text-amber-200 text-xs py-2 px-4 text-center font-medium">
-        Freshly baked batches ready daily across our Jos locations!
+        Freshly baked daily in Jos and Abuja!
     </div>
 
     <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-stone-200 shadow-sm">
@@ -36,7 +36,7 @@
             <div class="header-actions flex items-center gap-4">
                 <nav class="hidden md:flex items-center gap-6 text-sm font-semibold text-stone-600">
                     <a href="#choose-branch">Our Bakery</a>
-                    <a href="#branches">Jos Branches</a>
+                    <a href="#branches">Our Branches</a>
                 </nav>
                 <div class="header-action-group flex items-center gap-2 sm:gap-4">
                     {% if current_order_type == "retailer" %}
@@ -94,10 +94,10 @@
             <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
                 <div class="lg:col-span-7 space-y-6 text-center lg:text-left">
                     <div class="inline-flex items-center gap-2 bg-amber-200/60 text-bakery-800 px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wide uppercase">
-                        Fresh Out Of The Oven in Jos
+                        Fresh Out Of The Oven in Jos &amp; Abuja
                     </div>
                     <h1 class="font-serif text-4xl sm:text-5xl lg:text-6xl font-extrabold text-bakery-900 leading-tight">Soft, Golden & Irresistibly Fresh Loaves.</h1>
-                    <p class="text-stone-600 text-base sm:text-lg max-w-xl mx-auto lg:mx-0">Baked with whole ingredients for families and businesses across Jos.</p>
+                    <p class="text-stone-600 text-base sm:text-lg max-w-xl mx-auto lg:mx-0">Baked with whole ingredients for families and businesses in Jos and Abuja.</p>
                     <a href="#choose-branch" class="inline-flex w-full sm:w-auto bg-bakery-800 hover:bg-bakery-900 text-amber-100 font-bold px-8 py-4 rounded-xl shadow-lg transition items-center justify-center">Shop Store</a>
                 </div>
                 <div class="lg:col-span-5">
@@ -115,12 +115,18 @@
                     <h2 class="font-serif text-3xl font-extrabold text-bakery-900 mt-1">{% if current_order_type == "retailer" %}Choose a Branch for Retail / Bulk Order{% else %}Choose Your Order Branch{% endif %}</h2>
                     <p class="text-stone-600 text-sm mt-1">Select a branch to view its products.</p>
                 </div>
+                <div class="city-choice-grid" role="group" aria-label="Choose a city">
+                    <button type="button" class="city-choice" data-city="jos" aria-pressed="false">Jos</button>
+                    <button type="button" class="city-choice" data-city="abuja" aria-pressed="false">Abuja</button>
+                </div>
+                <p id="city-selection-message" class="branch-selection-message" aria-live="polite">Choose a city to see its branches.</p>
                 <div class="branch-choice-grid">
                     {% for branch in branches %}
-                    <button type="button" class="branch-choice" data-branch-id="{{ branch.id }}" data-branch-name="{{ branch.display_name }}" aria-pressed="false">
+                    <button type="button" class="branch-choice" data-branch-id="{{ branch.id }}" data-branch-name="{{ branch.display_name }}" data-branch-city="{{ branch.city }}" aria-pressed="false" hidden>
                         <span class="branch-choice-number">{{ forloop.counter|stringformat:"02d" }}</span>
                         <span class="branch-choice-copy">
                             <span class="branch-choice-name">{{ branch.display_name }}</span>
+                            <span class="branch-choice-city">{{ branch.get_city_display }}</span>
                         </span>
                         <span class="branch-choice-check" aria-hidden="true">✓</span>
                     </button>
@@ -142,7 +148,7 @@
                 {% for product in featured_products %}
                 <article class="featured-product-card bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
                     <div class="featured-product-branch px-5 pt-4">
-                        <span class="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-bakery-800">{{ product.branch.display_name }}</span>
+                        <span class="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-bakery-800">{{ product.branch.location_label }} · {{ product.branch.display_name }}</span>
                     </div>
                     {% if product.image %}
                     <img src="{{ product.image.url }}" alt="{{ product.name }}" class="featured-product-image w-full h-48 object-cover mt-3" loading="lazy" decoding="async">
@@ -188,13 +194,14 @@
         <section id="branches" class="bg-amber-100/50 border-y border-amber-200/60 py-10">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div class="text-center max-w-xl mx-auto mb-6">
-                    <h2 class="font-serif text-3xl font-extrabold text-bakery-900">Our Branches in Jos</h2>
+                    <h2 class="font-serif text-3xl font-extrabold text-bakery-900">Our Branches</h2>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {% for branch in branches %}
                     <div class="bg-white p-4 rounded-2xl shadow-sm border border-stone-200">
                         <div class="w-8 h-8 rounded-lg bg-amber-100 text-bakery-900 flex items-center justify-center font-bold mb-3">{{ forloop.counter|stringformat:"02d" }}</div>
                         <h3 class="text-base font-bold text-stone-900">{{ branch.display_name }}</h3>
+                        <p class="text-bakery-700 text-xs font-semibold mt-1">{{ branch.location_label }}</p>
                         <p class="text-stone-500 text-xs mt-1">{{ branch.address|default:"Address not provided" }}</p>
                         <p class="mt-3 text-xs font-semibold text-emerald-600">{% if branch.opening_hours %}Open {{ branch.opening_hours }}{% else %}Hours not provided{% endif %}</p>
                     </div>
@@ -230,7 +237,7 @@
     <div id="payment-method-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-stone-900/60 p-4">
         <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
             <h3 class="font-serif text-2xl font-bold text-bakery-900">Choose how to order</h3>
-            <p class="mt-2 text-sm text-stone-500">All orders are for collection at the selected branch. Choose WhatsApp or pay online securely with Paystack.</p>
+            <p class="mt-2 text-sm text-stone-500">Customer orders are for store pickup. For retail / bulk orders, choose pickup or shipping in the next step. Any shipping fee is agreed and collected separately.</p>
             <div class="mt-5 space-y-3">
                 <button type="button" id="whatsapp-payment-btn" class="w-full rounded-lg bg-bakery-800 py-3 font-bold text-amber-100">Order through WhatsApp</button>
                 <button type="button" id="paystack-payment-btn" class="w-full rounded-lg border border-bakery-800 py-3 font-bold text-bakery-800" {% if not paystack_enabled %}disabled{% endif %}>
@@ -246,7 +253,7 @@
         <form id="customer-form" class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
             {% csrf_token %}
             <h3 class="font-serif text-2xl font-bold text-bakery-900">Who is ordering?</h3>
-            <p class="mt-1 text-sm text-stone-500">Your order will be ready for collection at the selected branch.</p>
+            <p class="mt-1 text-sm text-stone-500">Confirm your branch and how you want to receive your order.</p>
             <label class="mt-5 block text-sm font-bold text-stone-700" for="customer-name">Your name</label>
             <input id="customer-name" name="customer_name" required maxlength="150" class="mt-2 w-full rounded-lg border border-stone-300 px-3 py-3" placeholder="Full name" value="{% if customer_profile %}{{ customer_profile.full_name }}{% endif %}" {% if customer_profile %}readonly{% endif %}>
             <label class="mt-4 block text-sm font-bold text-stone-700" for="customer-phone">Phone number</label>
@@ -255,10 +262,22 @@
             <p class="mt-3 text-sm text-stone-600">Business: <strong>{{ customer_profile.business_name }}</strong></p>
             {% endif %}
             {% if current_order_type == "retailer" %}
-            <label class="mt-4 block text-sm font-bold text-stone-700" for="pickup-date">Pickup date</label>
-            <input id="pickup-date" name="pickup_date" type="date" required class="mt-2 w-full rounded-lg border border-stone-300 px-3 py-3">
-            <label class="mt-4 block text-sm font-bold text-stone-700" for="pickup-time">Pickup time</label>
-            <input id="pickup-time" name="pickup_time" type="time" required class="mt-2 w-full rounded-lg border border-stone-300 px-3 py-3">
+            <label class="mt-4 block text-sm font-bold text-stone-700" for="fulfillment-method">Fulfillment</label>
+            <select id="fulfillment-method" name="fulfillment_method" class="mt-2 w-full rounded-lg border border-stone-300 px-3 py-3">
+                <option value="pickup">Store pickup</option>
+                <option value="shipping">Shipping to my address</option>
+            </select>
+            <p id="shipping-fee-note" class="mt-2 hidden text-xs text-stone-600">Shipping fee is not included in the online total. The branch will confirm and collect it separately.</p>
+            <div id="pickup-schedule-fields">
+                <label class="mt-4 block text-sm font-bold text-stone-700" for="pickup-date">Pickup date</label>
+                <input id="pickup-date" name="pickup_date" type="date" required class="mt-2 w-full rounded-lg border border-stone-300 px-3 py-3">
+                <label class="mt-4 block text-sm font-bold text-stone-700" for="pickup-time">Pickup time</label>
+                <input id="pickup-time" name="pickup_time" type="time" required class="mt-2 w-full rounded-lg border border-stone-300 px-3 py-3">
+            </div>
+            <div id="shipping-address-field" class="hidden">
+                <label class="mt-4 block text-sm font-bold text-stone-700" for="delivery-address">Street address</label>
+                <textarea id="delivery-address" name="delivery_address" maxlength="1000" rows="3" class="mt-2 w-full rounded-lg border border-stone-300 px-3 py-3" placeholder="House number, street, and any useful directions"></textarea>
+            </div>
             {% endif %}
             <div id="customer-email-field" class="hidden">
                 <label class="mt-4 block text-sm font-bold text-stone-700" for="customer-email">Email address</label>
@@ -290,7 +309,7 @@
     <div id="order-confirmation" class="fixed inset-0 z-[70] hidden items-center justify-center bg-stone-900/60 p-4">
         <div class="w-full max-w-sm rounded-2xl bg-white p-4 shadow-2xl">
             <h3 class="font-serif text-xl font-bold text-bakery-900">Orders ready</h3>
-            <p class="mt-1.5 text-sm text-stone-500">Your orders are for collection at the selected branches. Open each branch’s WhatsApp message to send it.</p>
+            <p class="mt-1.5 text-sm text-stone-500">Open each branch’s WhatsApp message to confirm your order and fulfillment details.</p>
             <div id="order-confirmation-links" class="mt-3 space-y-2"></div>
             <button type="button" id="close-order-confirmation" class="mt-3 w-full rounded-lg border border-stone-300 py-2.5 font-bold text-stone-600">Done</button>
         </div>
@@ -301,17 +320,24 @@
             <div class="grid grid-cols-1 md:grid-cols-4 gap-10 w-full pb-8 border-b border-stone-800">
                 <div class="space-y-4 md:col-span-1">
                 <span class="text-2xl font-serif font-extrabold text-amber-100">SHADORC</span>
-                <p class="text-stone-400 text-sm mt-2">Premium bread and pastries baked fresh in Jos.</p>
+                <p class="text-stone-400 text-sm mt-2">Premium bread and pastries baked fresh in Jos and Abuja.</p>
                 <div class="flex flex-wrap gap-2">
                     <a href="{% url 'about' %}" class="rounded-lg border border-amber-200/50 px-3 py-2 text-xs font-bold text-amber-100 hover:bg-white/10">About</a>
                     <a href="{% url 'services' %}" class="rounded-lg border border-amber-200/50 px-3 py-2 text-xs font-bold text-amber-100 hover:bg-white/10">Our Services</a>
                 </div>
+                <div class="space-y-2">
+                    <h4 class="text-amber-100 font-bold text-sm tracking-wide uppercase">Shop by Location</h4>
+                    <div class="flex flex-wrap gap-2">
+                        <a href="#choose-branch" data-city-shortcut="jos" class="rounded-lg border border-amber-200/50 px-3 py-2 text-xs font-bold text-amber-100 hover:bg-white/10">Plateau State (Jos)</a>
+                        <a href="#choose-branch" data-city-shortcut="abuja" class="rounded-lg border border-amber-200/50 px-3 py-2 text-xs font-bold text-amber-100 hover:bg-white/10">Abuja (FCT)</a>
+                    </div>
+                </div>
                 </div>
                 <div class="space-y-2 md:col-span-2">
-                    <h4 class="text-amber-100 font-bold text-sm tracking-wide uppercase">Jos Bakery Hubs</h4>
+                    <h4 class="text-amber-100 font-bold text-sm tracking-wide uppercase">Our Bakery Branches</h4>
                     <ul class="text-stone-400 text-sm space-y-2">
                         {% for branch in branches %}
-                        <li><strong>{{ branch.display_name }}:</strong> {{ branch.address|default:"Address not provided" }}</li>
+                        <li><strong>{{ branch.location_label }} · {{ branch.display_name }}:</strong> {{ branch.address|default:"Address not provided" }}</li>
                         {% empty %}
                         <li>Branch locations will be listed here.</li>
                         {% endfor %}
@@ -359,6 +385,8 @@
             {
                 id: {{ branch.id }},
                 name: "{{ branch.display_name|escapejs }}",
+                city: "{{ branch.city|escapejs }}",
+                location: "{{ branch.location_label|escapejs }}",
                 address: "{{ branch.address|default:'Address not provided'|escapejs }}",
                 openingHours: "{{ branch.opening_hours|default:'Hours not provided'|escapejs }}",
                 minimumRetailerOrderAmount: Number("{{ branch.minimum_retailer_order_amount }}")
@@ -385,6 +413,8 @@
                 {% endfor %}
         ];
         const currentOrderType = "{{ current_order_type|escapejs }}";
+        const preferredBranchId = Number("{{ preferred_branch_id|default:'' }}") || null;
+        const preferredCity = "{{ preferred_city|escapejs }}";
         const cartStorageKey = currentOrderType === "retailer"
             ? "shadorc_retailer_cart"
             : "shadorc_cart";
@@ -432,6 +462,7 @@
         }
         let cart = loadCart();
         let currentFilter = "All";
+        let selectedCity = null;
         let selectedBranchId = null;
         let selectedBranchName = null;
 
@@ -443,10 +474,58 @@
         const paymentMethodModal = document.getElementById("payment-method-modal");
         let selectedPaymentMethod = "whatsapp";
 
+        document.querySelectorAll(".city-choice").forEach(button => {
+            button.addEventListener("click", () => selectCity(button));
+        });
+        document.querySelectorAll("[data-city-shortcut]").forEach(link => {
+            link.addEventListener("click", event => {
+                event.preventDefault();
+                const city = link.dataset.cityShortcut;
+                const cityButton = document.querySelector(
+                    `.city-choice[data-city="${city}"]`
+                );
+                if (!cityButton) return;
+                selectCity(cityButton);
+                document.getElementById("choose-branch").scrollIntoView({
+                    behavior: "smooth",
+                });
+            });
+        });
         document.querySelectorAll(".branch-choice").forEach(button => {
             button.addEventListener("click", () => selectBranch(button));
         });
-        function selectBranch(button) {
+        if (preferredBranchId && preferredCity) {
+            const cityButton = document.querySelector(
+                `.city-choice[data-city="${preferredCity}"]`
+            );
+            const branchButton = document.querySelector(
+                `.branch-choice[data-branch-id="${preferredBranchId}"]`
+            );
+            if (cityButton && branchButton) {
+                selectCity(cityButton);
+                selectBranch(branchButton, false);
+            }
+        }
+        function selectCity(button) {
+            selectedCity = button.dataset.city;
+            selectedBranchId = null;
+            selectedBranchName = null;
+            document.querySelectorAll(".city-choice").forEach(item => {
+                item.setAttribute("aria-pressed", String(item === button));
+            });
+            document.querySelectorAll(".branch-choice").forEach(item => {
+                item.hidden = item.dataset.branchCity !== selectedCity;
+                item.setAttribute("aria-pressed", "false");
+            });
+            document.getElementById("store").hidden = true;
+            const popularPicks = document.getElementById("popular-picks");
+            if (popularPicks) popularPicks.hidden = false;
+            document.getElementById("city-selection-message").textContent =
+                `Choose a branch in ${button.textContent.trim()}.`;
+            document.getElementById("selected-branch-message").textContent =
+                `Choose a branch in ${button.textContent.trim()} to see its products.`;
+        }
+        function selectBranch(button, scrollToStore = true) {
             selectedBranchId = Number(button.dataset.branchId);
             selectedBranchName = button.dataset.branchName;
             document.getElementById("store").hidden = false;
@@ -455,15 +534,16 @@
             document.querySelectorAll(".branch-choice").forEach(item => {
                 item.setAttribute("aria-pressed", String(item === button));
             });
-            document.getElementById("selected-branch-message").textContent =
-                `${selectedBranchName} selected. Its products are shown below.`;
+            document.getElementById("selected-branch-message").textContent = "";
             document.getElementById("store-branch-label").textContent = `${selectedBranchName} Branch`;
             document.getElementById("store-branch-label").hidden = false;
             document.getElementById("store-branch-description").textContent =
                 `Browse products available at ${selectedBranchName}.`;
             renderCategoryTabs();
             filterCategory("All");
-            document.getElementById("store").scrollIntoView({ behavior: "smooth" });
+            if (scrollToStore) {
+                document.getElementById("store").scrollIntoView({ behavior: "smooth" });
+            }
         }
 
         function filterCategory(category) {
@@ -672,7 +752,7 @@
                     ${item.image ? `<img src="${escapeHtml(item.image)}" alt="" class="w-14 h-14 object-cover rounded-lg" loading="lazy" decoding="async">` : '<div class="w-14 h-14 rounded-lg bg-amber-100 flex items-center justify-center">🥖</div>'}
                     <div class="flex-grow">
                         <h4 class="font-bold text-xs text-stone-900">${escapeHtml(item.name)}</h4>
-                        <span class="text-[10px] font-semibold text-bakery-600">${escapeHtml(item.branchName || "")}</span>
+                        <span class="text-[10px] font-semibold text-bakery-600">${escapeHtml((branches.find(branch => branch.id === item.branchId) || {}).location || "")} · ${escapeHtml(item.branchName || "")}</span>
                         <span class="text-[10px] text-stone-500">${escapeHtml(item.size)}</span>
                         ${available ? `<div class="flex items-center gap-2 mt-2">
                             <button onclick="updateCartItemQty(${item.id}, -1)" class="w-6 h-6 rounded bg-white border border-stone-300 text-stone-600 flex items-center justify-center font-bold text-xs hover:bg-stone-100">-</button>
@@ -706,6 +786,10 @@
         document.getElementById("cancel-payment-method-btn").addEventListener("click", () => paymentMethodModal.classList.replace("flex", "hidden"));
         document.getElementById("whatsapp-payment-btn").addEventListener("click", () => openCustomerForm("whatsapp"));
         document.getElementById("paystack-payment-btn").addEventListener("click", () => openCustomerForm("paystack"));
+        {% if current_order_type == "retailer" %}
+        const fulfillmentSelector = document.getElementById("fulfillment-method");
+        fulfillmentSelector.addEventListener("change", updateFulfillmentFields);
+        {% endif %}
         document.getElementById("checkout-btn").addEventListener("click", () => {
             if (!cart.length) return;
             closeCart();
@@ -721,6 +805,7 @@
             document.getElementById("paystack-total-summary").classList.toggle("hidden", !requiresEmail);
             document.getElementById("customer-email").required = requiresEmail;
             {% if current_order_type == "retailer" %}
+            updateFulfillmentFields();
             const pickupDate = document.getElementById("pickup-date");
             const now = new Date();
             pickupDate.min = [
@@ -734,6 +819,22 @@
             nameModal.classList.add("flex");
             document.getElementById("customer-name").focus();
         }
+
+        {% if current_order_type == "retailer" %}
+        function updateFulfillmentFields() {
+            const shipping = fulfillmentSelector.value === "shipping";
+            document.getElementById("pickup-schedule-fields").classList.toggle("hidden", shipping);
+            document.getElementById("pickup-date").required = !shipping;
+            document.getElementById("pickup-time").required = !shipping;
+            document.getElementById("shipping-address-field").classList.toggle("hidden", !shipping);
+            document.getElementById("delivery-address").required = shipping;
+            document.getElementById("shipping-fee-note").classList.toggle(
+                "hidden",
+                !shipping
+            );
+            renderOrderBranches();
+        }
+        {% endif %}
 
         function renderOrderBranches() {
             const container = document.getElementById("order-branches");
@@ -752,7 +853,12 @@
 
                 const branchLabel = document.createElement("p");
                 branchLabel.className = "whitespace-normal rounded-lg bg-stone-50 px-3 py-3 text-sm font-bold text-stone-700";
-                branchLabel.textContent = `Pickup at ${branch.name}: ${branch.address} · Hours: ${branch.openingHours}`;
+                {% if current_order_type == "retailer" %}
+                const shipping = fulfillmentSelector.value === "shipping";
+                branchLabel.textContent = `${shipping ? "Ships from" : "Pickup at"} ${branch.location} · ${branch.name}: ${branch.address} · Hours: ${branch.openingHours}`;
+                {% else %}
+                branchLabel.textContent = `Pickup at ${branch.location} · ${branch.name}: ${branch.address} · Hours: ${branch.openingHours}`;
+                {% endif %}
                 container.appendChild(branchLabel);
             }
             return true;
@@ -766,7 +872,7 @@
                 item.className = "rounded-xl border border-stone-200 bg-stone-50 p-3";
                 const title = document.createElement("p");
                 title.className = "font-bold text-stone-900";
-                title.textContent = `${order.branch_name} — Order #${order.order_id}`;
+                title.textContent = `${order.branch_location} · ${order.branch_name} — Order #${order.order_id}`;
                 const link = document.createElement("a");
                 link.className = "mt-2 inline-flex max-w-full whitespace-normal rounded-lg bg-bakery-800 px-3 py-2 text-sm font-bold text-amber-100";
                 link.href = order.whatsapp_url;
@@ -809,6 +915,8 @@
                         customer_phone: phone,
                         customer_email: selectedPaymentMethod === "paystack" ? email : "",
                         {% if current_order_type == "retailer" %}
+                        fulfillment_method: fulfillmentSelector.value,
+                        delivery_address: document.getElementById("delivery-address").value.trim(),
                         pickup_date: document.getElementById("pickup-date").value,
                         pickup_time: document.getElementById("pickup-time").value,
                         {% endif %}

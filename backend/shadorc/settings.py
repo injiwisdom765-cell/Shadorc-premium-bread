@@ -262,11 +262,6 @@ CLOUDINARY_CONFIGURED = all(CLOUDINARY_STORAGE[key] for key in (
     "API_KEY",
     "API_SECRET",
 ))
-if not DEBUG and not CLOUDINARY_CONFIGURED:
-    raise ImproperlyConfigured(
-        "Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET "
-        "to persist uploaded images in production."
-    )
 STATICFILES_STORAGE = (
     "whitenoise.storage.CompressedManifestStaticFilesStorage"
     if not DEBUG
@@ -287,9 +282,12 @@ STORAGES = {
 
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "shadorc-storefront-cache",
-        "TIMEOUT": 300,
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": os.environ.get(
+            "DJANGO_CACHE_LOCATION",
+            str(BASE_DIR / "cache"),
+        ),
+        "TIMEOUT": 600,
         "OPTIONS": {"MAX_ENTRIES": 5000},
     }
 }
