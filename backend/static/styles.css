@@ -421,8 +421,9 @@ ul {
 }
 
 .branch-choice-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: .75rem;
 }
 
@@ -430,6 +431,7 @@ ul {
     display: flex;
     align-items: center;
     gap: .75rem;
+    flex: 0 1 22rem;
     width: 100%;
     min-height: 3.5rem;
     padding: .75rem 1rem;
@@ -806,12 +808,12 @@ header.sticky {
     .header-profile-name,
     .header-profile-caret { display: none; }
     .branch-choice-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        justify-content: center;
         gap: .5rem;
         overflow: visible;
     }
     .branch-choice {
+        flex-basis: calc(50% - .25rem);
         min-width: 0;
         min-height: 3rem;
         gap: .4rem;
@@ -869,7 +871,6 @@ header.sticky {
     .md\:col-span-1 { grid-column: span 1 / span 1; }
     .md\:col-span-2 { grid-column: span 2 / span 2; }
     .branch-selection { padding: 2rem 1.5rem; }
-    .branch-choice-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .branch-selection-footer { flex-direction: row; justify-content: center; }
 }
 
