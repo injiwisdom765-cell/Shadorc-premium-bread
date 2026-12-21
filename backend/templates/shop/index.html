@@ -232,8 +232,6 @@
 
     <div id="payment-method-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-stone-900/60 p-4">
         <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
-            <h3 class="font-serif text-2xl font-bold text-bakery-900">Choose how to order</h3>
-            <p class="mt-2 text-sm text-stone-500">Customer orders are for store pickup. For retail / bulk orders, choose pickup or shipping in the next step. Any shipping fee is agreed and collected separately.</p>
             <div class="mt-5 space-y-3">
                 <button type="button" id="whatsapp-payment-btn" class="w-full rounded-lg bg-bakery-800 py-3 font-bold text-amber-100">Order through WhatsApp</button>
                 <button type="button" id="paystack-payment-btn" class="w-full rounded-lg border border-bakery-800 py-3 font-bold text-bakery-800" {% if not paystack_enabled %}disabled{% endif %}>
