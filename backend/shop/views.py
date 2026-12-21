@@ -253,17 +253,6 @@ def _render_store(request, order_type):
                 branch__is_active=True,
             ).select_related("branch")
         )
-        featured_products = []
-        if order_type == "customer":
-            featured_products = list(
-                Product.objects.filter(
-                    branch__is_active=True,
-                    order_type="customer",
-                    category__is_active=True,
-                )
-                .select_related("branch", "category")
-                .order_by("id")[:4]
-            )
         products = list(
             Product.objects.filter(
                 branch__is_active=True,
@@ -271,6 +260,14 @@ def _render_store(request, order_type):
                 order_type=order_type,
             ).select_related("branch", "category")
         )
+        featured_products = []
+        if order_type == "customer":
+            featured_counts = {}
+            for product in sorted(products, key=lambda item: item.id):
+                branch_count = featured_counts.get(product.branch_id, 0)
+                if branch_count < 4:
+                    featured_products.append(product)
+                    featured_counts[product.branch_id] = branch_count + 1
         return {
             "branches": branches,
             "categories": categories,

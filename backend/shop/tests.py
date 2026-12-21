@@ -2174,6 +2174,40 @@ class FeaturedProductsTests(TestCase):
         self.assertContains(response, "Rayfield Branch")
         self.assertContains(response, "Featured Loaf 0")
 
+    def test_landing_page_shows_up_to_four_products_for_each_active_branch(self):
+        branches = [
+            Branch.objects.create(
+                name=f"{city.title()} Branch {index}",
+                city=city,
+                address=f"{city.title()} address",
+                whatsapp_number="2348030000000",
+            )
+            for index, city in enumerate(("jos", "jos", "abuja"), start=1)
+        ]
+        for branch in branches:
+            category = Category.objects.create(branch=branch, name="Featured Bread")
+            for index in range(5):
+                Product.objects.create(
+                    branch=branch,
+                    category=category,
+                    name=f"{branch.name} Loaf {index}",
+                    size="Family",
+                    price="1500.00",
+                    description="Fresh bread",
+                    image="",
+                )
+
+        response = self.client.get(reverse("home"))
+
+        featured_counts = {}
+        for product in response.context["featured_products"]:
+            featured_counts[product.branch_id] = (
+                featured_counts.get(product.branch_id, 0) + 1
+            )
+        self.assertEqual(featured_counts, {branch.id: 4 for branch in branches})
+        self.assertContains(response, 'data-city="jos"')
+        self.assertContains(response, 'data-city="abuja"')
+
     def test_featured_products_include_their_branch_city(self):
         for city in ("jos", "abuja"):
             branch = Branch.objects.create(
