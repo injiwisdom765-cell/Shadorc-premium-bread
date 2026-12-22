@@ -851,6 +851,35 @@ header.sticky {
     }
 }
 
+@media (max-width: 600px) {
+    .featured-product-grid,
+    #product-grid {
+        grid-template-columns: 1fr;
+    }
+    .featured-product-branch > span {
+        display: block;
+        overflow: hidden;
+        max-width: 100%;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .store-branch-label {
+        display: inline-block;
+        overflow: hidden;
+        max-width: 100%;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        vertical-align: bottom;
+    }
+    .featured-product-image,
+    .product-card-image {
+        height: 160px;
+    }
+    .featured-product-image {
+        object-fit: cover;
+    }
+}
+
 @media (max-width: 359px) {
     .site-header-inner { gap: .25rem; }
     .header-brand { gap: .25rem; }

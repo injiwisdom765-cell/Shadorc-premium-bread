@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Shadorc Bakery &amp; Pastries | Jos &amp; Abuja</title>
     {% load static %}
-    <link rel="stylesheet" href="{% static 'styles.css' %}?v=7">
+    <link rel="stylesheet" href="{% static 'styles.css' %}?v=8">
     <script>
         document.addEventListener("error", event => {
             const image = event.target;
@@ -155,8 +155,10 @@
                     <div class="featured-product-details p-5">
                         <span class="text-xs font-semibold text-bakery-600 uppercase">{{ product.category.name }}</span>
                         <h3 class="font-bold text-stone-900 text-lg mt-1">{{ product.name }}</h3>
-                        <p class="text-xs text-stone-500 mt-1">{{ product.size }}</p>
-                        <p class="text-xl font-extrabold text-stone-900 mt-3">₦{{ product.price|floatformat:"-2" }}</p>
+                        <div class="featured-product-meta flex items-baseline justify-between gap-2 mt-2">
+                            <p class="text-xs text-stone-500">{{ product.size }}</p>
+                            <p class="text-xl font-extrabold text-stone-900 whitespace-nowrap">₦{{ product.price|floatformat:"-2" }}</p>
+                        </div>
                         <p class="mt-2 text-xs font-bold {% if product.in_stock %}text-emerald-700{% else %}text-red-700{% endif %}">
                             {% if product.in_stock %}Available{% else %}Out of stock{% endif %}
                         </p>
@@ -237,7 +239,6 @@
                 <button type="button" id="paystack-payment-btn" class="w-full rounded-lg border border-bakery-800 py-3 font-bold text-bakery-800" {% if not paystack_enabled %}disabled{% endif %}>
                     {% if paystack_enabled %}Pay online with Paystack{% else %}Pay online (not configured yet){% endif %}
                 </button>
-                {% if not paystack_enabled %}<p class="text-xs text-stone-500">Online payment will be available after the main admin configures Paystack.</p>{% endif %}
             </div>
             <button type="button" id="cancel-payment-method-btn" class="mt-5 w-full rounded-lg border border-stone-300 py-3 font-bold text-stone-600">Cancel</button>
         </div>
@@ -607,17 +608,15 @@
                     <div>
                         <div class="product-card-image relative h-64 w-full overflow-hidden bg-stone-100">
                             ${product.image ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" class="w-full h-full object-cover transition-transform duration-300 hover:scale-105" loading="lazy" decoding="async">` : '<div class="w-full h-full flex items-center justify-center text-5xl">🥖</div>'}
-                            <div class="absolute top-3 left-3 flex flex-wrap gap-1">
-                                <span class="bg-bakery-900/90 backdrop-blur-xs text-white text-[11px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider">${escapeHtml(product.size)}</span>
-                            </div>
                             ${!product.inStock ? '<div class="absolute inset-0 bg-stone-900/60 backdrop-blur-[2px] flex items-center justify-center"><span class="bg-red-600 text-white font-bold text-xs uppercase px-3 py-1.5 rounded-full shadow-lg">Out of Stock</span></div>' : ""}
                         </div>
                         <div class="product-card-details p-4">
                             <span class="text-xs font-semibold text-bakery-600 uppercase tracking-wider">${escapeHtml(product.category)}</span>
                             <h3 class="font-bold text-stone-900 text-lg mt-0.5 leading-snug">${escapeHtml(product.name)}</h3>
                             <p class="text-stone-500 text-xs mt-1 line-clamp-2">${escapeHtml(product.description)}</p>
-                            <div class="mt-2 flex items-baseline gap-1">
-                                <span class="text-xl font-extrabold text-stone-900">₦${Number(product.price).toLocaleString()}</span>
+                            <div class="product-card-meta mt-2 flex items-baseline justify-between gap-2">
+                                <span class="text-xs text-stone-500">${escapeHtml(product.size)}</span>
+                                <span class="text-xl font-extrabold text-stone-900 whitespace-nowrap">₦${Number(product.price).toLocaleString()}</span>
                             </div>
                             <span class="product-stock ${product.inStock ? "product-stock-available" : "product-stock-unavailable"}">
                                 <span class="product-stock-dot" aria-hidden="true"></span>
