@@ -852,10 +852,6 @@ header.sticky {
 }
 
 @media (max-width: 600px) {
-    .featured-product-grid,
-    #product-grid {
-        grid-template-columns: 1fr;
-    }
     .featured-product-branch > span {
         display: block;
         overflow: hidden;
